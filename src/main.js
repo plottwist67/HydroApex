@@ -49,11 +49,11 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const shop = new ShopState();
   let shopTab = 'paint';
-  const VISUAL = { brightness: 100, contrast: 100, saturation: 100, vignette: 100, fov: 0, shake: 100, particles: 1, scanlines: true, lush: 0, cinema: false };
+  const VISUAL = { brightness: 100, contrast: 100, saturation: 100, vignette: 100, fov: 0, shake: 100, particles: 1, scanlines: true, lush: 0, cinema: false, fps: true };
   const preset = (name, height, shadows, bloom, vivid, retro = false, lush = 0, cinema = false) => ({ name, height, shadows, bloom, vivid, retro, lush, cinema, grass: true, scanlines: retro });
   const PRESETS = {
     retro: preset('retro', 240, 1024, false, false, true),
-    low: { ...preset('low', 360, 1024, false, false), grass: false },
+    low: { ...preset('low', 320, 1024, false, false), grass: false },
     medium: preset('medium', 540, 1024, false, true),
     high: preset('high', 720, 2048, true, true, false, 1, true),
     ultra: preset('ultra', 1080, 4096, true, true, false, 2, true),
@@ -67,8 +67,9 @@ window.addEventListener('DOMContentLoaded', () => {
     engine.setGraphics(g);
     document.getElementById('gfx-preset').value = g.name;
     for (const k of ['shadows', 'lush', 'particles', 'brightness', 'contrast', 'saturation', 'vignette', 'fov', 'shake']) document.getElementById(`gfx-${k}`).value = g[k];
-    for (const k of ['bloom', 'vivid', 'cinema', 'grass', 'retro', 'scanlines']) document.getElementById(`gfx-${k}`).checked = g[k];
+    for (const k of ['bloom', 'vivid', 'cinema', 'grass', 'retro', 'scanlines', 'fps']) document.getElementById(`gfx-${k}`).checked = g[k];
     document.body.classList.toggle('no-scanlines', !g.scanlines);
+    document.body.classList.toggle('no-fps', !g.fps);
     saveGraphics();
   }
   let engine;
@@ -93,6 +94,21 @@ window.addEventListener('DOMContentLoaded', () => {
     card.addEventListener('click', onClick);
     shopGrid.appendChild(card);
     return card;
+  }
+
+  // кнопка «Посмотреть»: примерить без покупки, повторное нажатие снимает
+  function addPreview(card, kind, id) {
+    const on = shop.preview[kind] === id;
+    const btn = document.createElement('span');
+    btn.className = `preview-btn${on ? ' on' : ''}`;
+    btn.textContent = on ? 'Убрать примерку' : 'Посмотреть';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (on) delete shop.preview[kind];
+      else shop.preview[kind] = id;
+      renderShop();
+    });
+    card.appendChild(btn);
   }
 
   const priceHtml = (price) => `<span class="${shop.coins >= price ? 'status-price' : 'status-locked'}">● ${price} <span>монет</span></span>`;
@@ -160,8 +176,13 @@ window.addEventListener('DOMContentLoaded', () => {
           : shop.ownedFx.has(fx.id) ? '<span class="status-owned">В гараже</span>' : priceHtml(fx.price);
         const css = fx.color.map((c) => Math.min(255, Math.round(c * 160))).join(',');
         const card = itemCard(fx.name, fx.desc, status, selected,
-          () => afterPurchase(shop.buyOrSelectFx(fx.id)));
+          () => {
+            const res = shop.buyOrSelectFx(fx.id);
+            if (res.ok) delete shop.preview[fx.kind];
+            afterPurchase(res);
+          });
         card.style.borderBottom = `8px solid rgb(${css})`;
+        addPreview(card, fx.kind, fx.id);
       }
       return;
     }
@@ -201,6 +222,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
       card.addEventListener('click', () => {
         const res = shop.buyOrSelect(paint.id);
+        if (res.ok) delete shop.preview.paint;
         if (res.ok) {
           engine.refreshPlayerPaint();
           refreshTopStats();
@@ -221,6 +243,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
       });
 
+      addPreview(card, 'paint', paint.id);
       shopGrid.appendChild(card);
     }
   }
@@ -502,7 +525,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-settings-close').addEventListener('click', () => panel.classList.add('hidden'));
   const field = (k) => document.getElementById(`gfx-${k}`);
   field('preset').addEventListener('change', (e) => applyGraphics(PRESETS[e.target.value]));
-  for (const k of ['shadows', 'lush', 'particles', 'bloom', 'vivid', 'cinema', 'grass', 'retro', 'scanlines']) {
+  for (const k of ['shadows', 'lush', 'particles', 'bloom', 'vivid', 'cinema', 'grass', 'retro', 'scanlines', 'fps']) {
     field(k).addEventListener('change', () => applyGraphics({
       [k]: field(k).type === 'checkbox' ? field(k).checked : Number(field(k).value),
     }));
@@ -520,7 +543,8 @@ window.addEventListener('DOMContentLoaded', () => {
   try { saved = JSON.parse(localStorage.getItem('hydro_apex_gfx')); } catch { /* пусто */ }
   // сохранённые раньше настройки дополняем тем, что появилось в их пресете
   if (saved && saved.lush === undefined) saved = saved.name === 'retro' ? { ...saved, ...PRESETS.retro } : { ...PRESETS[saved.name], ...saved, lush: PRESETS[saved.name]?.lush || 0, cinema: !!PRESETS[saved.name]?.cinema, scanlines: saved.name === 'low' || saved.name === 'medium' ? saved.scanlines !== false : false };
-  applyGraphics(saved || PRESETS.high);
+  // на телефоне первый запуск сразу на низком
+  applyGraphics(saved || (matchMedia('(pointer: coarse)').matches ? PRESETS.low : PRESETS.high));
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('button')) engine.sound.playClick();

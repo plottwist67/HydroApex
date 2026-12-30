@@ -887,7 +887,6 @@ body.touch .hud-top-left { zoom: .85; }
   #shop-screen { padding-top: 52px; }
   body:has(#shop-screen:not(.hidden)) #top-bar { z-index: 50; padding-top: 6px; top: 0; }
   body:has(#shop-screen:not(.hidden)) #top-bar .brand-pill { visibility: hidden; }
-  #fps { display: none; }
 }
 @media (max-width: 700px) and (orientation: portrait) { #shop-screen { padding-top: 108px; } }
 
@@ -913,3 +912,20 @@ body.horror #btn-online { display: none; }
 .warn-bar { height: 10px; margin: 18px auto 0; max-width: 260px; border: 2px solid #ff6a5e; }
 .warn-bar i { display: block; height: 100%; background: #ff3b30; animation: warn-fill 5s steps(20) forwards; }
 @keyframes warn-fill { from { width: 100%; } to { width: 0; } }
+
+/* телефон: компактный HUD */
+body.touch .hud-top-left { zoom: .5; min-width: 150px; }
+body.touch .hud-bottom-right { zoom: 1; top: auto; right: auto; left: 50%; bottom: 46px; transform: translateX(-50%) scale(.45); transform-origin: bottom center; }
+body.touch:has(#pause-screen:not(.hidden)) .brand-pill { display: none; }
+
+body.no-fps #fps { display: none; }
+body.touch #fps { left: max(8px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); }
+
+/* предпросмотр в магазине */
+.preview-btn { display: block; margin-top: 6px; padding: 6px; font-size: 9px; text-align: center; border: 2px solid #5a63a8; cursor: pointer; }
+.preview-btn:hover, .preview-btn.on { border-color: #ffe14a; color: #ffe14a; }
+@media (max-width: 700px) {
+  /* на телефоне оставляем место, чтобы было видно катер */
+  #shop-screen { align-items: flex-end; }
+  #shop-screen .shop-drawer { max-height: 55vh; }
+}

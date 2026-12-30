@@ -1,3 +1,4 @@
+import { MILL } from './mill.js';
 import { TREE, GRASS } from './userModels.js';
 // Procedural Instanced Coastal Trees & Grass Clusters matching Boat's Sculpted Style
 import { hash2, clamp } from '../math.js';
@@ -62,7 +63,7 @@ export function createFoliageWorld(gl, terrain) {
       const jx = gx + (hash2(ix + 101, iz) - 0.5) * treeStep * 0.85;
       const jz = gz + (hash2(ix, iz + 203) - 0.5) * treeStep * 0.85;
       const h = terrain.getHeightAt(jx, jz);
-      if (h < 2.2 || h > 36.0) continue;
+      if (h < 2.2 || h > 36.0 || Math.hypot(jx - MILL.x, jz - MILL.z) < 16) continue;
 
       const [, ny] = terrain.getNormalAt(jx, jz);
       if (ny < 0.77) continue;
@@ -87,7 +88,7 @@ export function createFoliageWorld(gl, terrain) {
       const jx = gx + (hash2(ix + 307, iz) - 0.5) * grassStep * 0.9;
       const jz = gz + (hash2(ix, iz + 409) - 0.5) * grassStep * 0.9;
       const h = terrain.getHeightAt(jx, jz);
-      if (h < 1.0 || h > 31.0) continue;
+      if (h < 1.0 || h > 31.0 || Math.hypot(jx - MILL.x, jz - MILL.z) < 8) continue;
 
       const [, ny] = terrain.getNormalAt(jx, jz);
       if (ny < 0.74) continue;

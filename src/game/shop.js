@@ -171,6 +171,7 @@ export class ShopState {
     this.levels = {};
     this.ownedFx = new Set(['fire_orange', 'dome_blue', 'spray_white']);
     this.fx = { nitro: 'fire_orange', shield: 'dome_blue', spray: 'spray_white' };
+    this.preview = {}; // что примеряем в магазине (не сохраняется)
     this.load();
   }
 
@@ -287,7 +288,7 @@ export class ShopState {
   }
 
   fxColor(kind) {
-    const fx = EFFECTS.find((e) => e.id === this.fx[kind]) || EFFECTS.find((e) => e.kind === kind);
+    const fx = EFFECTS.find((e) => e.id === (this.preview[kind] || this.fx[kind])) || EFFECTS.find((e) => e.kind === kind);
     if (!fx.rainbow) return fx.color;
     const h = performance.now() / 400;
     return [0, 2.1, 4.2].map((o) => 1.2 + Math.cos(h + o));

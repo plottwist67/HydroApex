@@ -178,7 +178,7 @@ export class BoatBody {
     // Propulsion (only effective when propeller is near/in water)
     const propSubmerged = sternSample.height - (this.pos[1] - 0.35) > -0.85;
     const maxThrust = (this.boosting ? 46.0 : 31.5) + (this.turbo > 0 ? 13 : 0) + (this.draft > 1 ? 3 : 0);
-    const thrust = propSubmerged ? this.throttle * maxThrust * (this.power || 1) : this.throttle * 4.0;
+    const thrust = propSubmerged ? this.throttle * maxThrust * (this.power || 1) * (this.nerf || 1) : this.throttle * 4.0;
 
     // Hydrodynamic drag (quadratic + planing lift reduction)
     const waterDrag = this.inWater ? 0.0115 : 0.0025;

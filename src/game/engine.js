@@ -16,6 +16,8 @@ import { createSpeedboatMesh, createBuoyMesh, createModelMesh, createMonsterMesh
 import { createDemonMesh, createWingMesh, createDemonBoatMesh } from '../world/demonModel.js';
 import { MINE } from '../world/userModels.js';
 import { COIN, GATE, NITRO, SHIELD } from '../world/userModels.js';
+import { WINDMILL } from '../world/windmillData.js';
+import { MILL } from '../world/mill.js';
 import { driveAI } from './ai.js';
 import { getWaveUniformArray, evalGerstner } from './waves.js';
 import { resolveBoatCollisions, createPickups, updatePickups } from './features.js';
@@ -39,6 +41,8 @@ export const TIME_PRESETS = {
 
 // общий множитель тяги соперников: 1.5 = на 50% сильнее исходного, 1 = исходные
 const AI_BOOST = 1.5;
+// на телефоне рулить пальцами труднее: у соперников (и босса) на 7% меньше тяги
+const AI_NERF = matchMedia('(pointer: coarse)').matches ? 0.93 : 1;
 
 export const DIFFICULTY = {
   easy: { power: 0.86, skill: 0.76, drain: 1, reward: 0.7 },
@@ -49,9 +53,9 @@ export const DIFFICULTY = {
   nightmare: { power: 1.24, skill: 0.975, drain: 0.6, reward: 4.5 },
 };
 
-// без мин ехать легче (денег меньше), без бонусов труднее (денег больше)
+// без мин ехать легче (денег меньше), без щитов труднее (денег чуть больше)
 const NO_MINES_REWARD = 0.7;
-const NO_PICKUPS_REWARD = 1.5;
+const NO_SHIELD_REWARD = 1.2;
 
 export class GameEngine {
   constructor(canvas, minimapCanvas, shop, callbacks) {
@@ -100,7 +104,11 @@ export class GameEngine {
     this.wings = [createWingMesh(gl, -1), createWingMesh(gl, 1)];
     this.demonBoatMesh = createDemonBoatMesh(gl);
     this.mineMesh = createModelMesh(gl, MINE);
-    this.shieldMesh = createModelMesh(gl, SHIELD);
+    // щит целиком фиолетовый: бирюзовую часть модели красим акцентным цветом
+    this.shieldMesh = createModelMesh(gl, SHIELD.map((v, i) => (i % 7 === 6 && v === 7 ? 1 : v)));
+    const millMeshes = (list) => list.map((m) => ({ color: m.color, mesh: createModelMesh(gl, new Float32Array(m.data)) }));
+    this.millTower = millMeshes(WINDMILL.tower);
+    this.millBlades = millMeshes(WINDMILL.blades);
     this.coinMesh = createModelMesh(gl, COIN);
     this.gateMesh = createModelMesh(gl, GATE);
     this.emptyVAO = gl.createVertexArray();
@@ -224,7 +232,7 @@ export class GameEngine {
   rewardMult() {
     const m = this.match;
     return DIFFICULTY[m.difficulty].reward * (m.laps / 2) * (0.5 + m.rivals / 6) * (this.horror ? HORROR_BONUS : 1)
-      * (m.mines ? 1 : NO_MINES_REWARD);
+      * (m.mines ? 1 : NO_MINES_REWARD) * (m.bonuses ? 1 : NO_SHIELD_REWARD);
   }
 
   setHorror(on) {
@@ -504,10 +512,15 @@ export class GameEngine {
       // Gentle idle bobbing in the bay
       this.player.update(dt, this.time, this.terrain, { throttle: 0, steer: 0, boost: false });
       this.sound.updateBoat(0, 0, false, false);
-      this.gpuParticles.update(dt, this.time, []);
+      if (this.mode === 'SHOP') this.updatePreview(dt);
+      else {
+        this.updatePreview(dt);
+        this.gpuParticles.update(dt, this.time, []);
+      }
       this.updateCamera(dt);
       return;
     }
+    this.updatePreview(dt);
 
     if (this.mode === 'COUNTDOWN') {
       this.countdownTimer -= dt;
@@ -560,6 +573,7 @@ export class GameEngine {
         const behind = (this.player.pos[0] - ai.pos[0]) * Math.sin(ai.yaw) + (this.player.pos[2] - ai.pos[2]) * Math.cos(ai.yaw) > 25;
         ai.power = (ai.basePower || 1) + (behind && this.standings.indexOf(ai) > this.standings.indexOf(this.player) ? 0.14 : 0);
       }
+      ai.nerf = AI_NERF;
       ai.update(dt, this.time, this.terrain, aiInput);
     }
 
@@ -632,7 +646,7 @@ export class GameEngine {
       if (isNewBest) {
         this.shop.bestLap = avgLap;
       }
-      const reward = this.shop.awardRaceCoins(place, TOTAL_LAPS, isNewBest, this.net ? 1 : this.rewardMult());
+      const reward = this.shop.awardRaceCoins(place, TOTAL_LAPS, isNewBest, this.net ? (this.match?.bonuses === 0 ? NO_SHIELD_REWARD : 1) : this.rewardMult());
       this.sound.playCoin();
       this.cb.onRaceFinish?.({
         place,
@@ -700,6 +714,66 @@ export class GameEngine {
   raceLength() {
     const g = this.raceManager.gates;
     return TOTAL_LAPS * g.reduce((s, a, i) => s + Math.hypot(a.x - g[(i + 1) % g.length].x, a.z - g[(i + 1) % g.length].z), 0);
+  }
+
+  // мельница на берегу у старта, лопасти крутятся по ключам из FBX
+  drawWindmill(bu) {
+    const gl = this.gl;
+    const { keys, duration, hub } = WINDMILL;
+    const f = ((this.time % duration) / duration) * (keys.length - 1);
+    const i = Math.floor(f);
+    const angle = (keys[i] + (keys[Math.min(i + 1, keys.length - 1)] - keys[i]) * (f - i)) * Math.PI / 180;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const base = mat4.create(), local = mat4.create(), blades = mat4.create();
+    mat4.fromTRS(base, [MILL.x, this.terrain.getHeightAt(MILL.x, MILL.z) - 1.2, MILL.z], MILL.yaw, 0, 0, 1);
+    local.set([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, hub[0], hub[1], hub[2], 1]);
+    mat4.multiply(blades, base, local);
+    gl.uniform1f(bu.uMetallic, 0.05);
+    gl.uniform1f(bu.uClearcoat, 0.15);
+    gl.disable(gl.CULL_FACE);
+    for (const [model, parts] of [[base, this.millTower], [blades, this.millBlades]]) {
+      gl.uniformMatrix4fv(bu.uModel, false, model);
+      for (const p of parts) {
+        gl.uniform3fv(bu.uHullColor, p.color);
+        p.mesh.draw();
+      }
+    }
+    gl.enable(gl.CULL_FACE);
+  }
+
+  // предпросмотр в магазине: показываем скин и эффекты, не покупая их
+  updatePreview(dt) {
+    const p = this.player;
+    const pre = this.shop.preview;
+    if (this.mode !== 'SHOP') {
+      if (!this.previewing) return;
+      this.previewing = false;
+      this.shop.preview = {};
+      p.paint = this.shop.getSelectedPaint();
+      p.shield = 0;
+      p.boosting = false;
+      this.boatFx.reset();
+      return;
+    }
+    this.previewing = true;
+    p.paint = BOAT_PAINTS.find((x) => x.id === pre.paint) || this.shop.getSelectedPaint();
+    p.shield = pre.shield ? 5 : 0;
+    p.boosting = !!pre.nitro;
+    const amount = this.gfx?.particles ?? 1;
+    this.boatFx.update(dt, [p], amount);
+    let emitters = [];
+    if (pre.spray) {
+      // катер стоит, поэтому брызги считаем как на ходу
+      const { speed, inWater } = p;
+      p.speed = 30;
+      p.inWater = true;
+      emitters = p.getParticleEmitters();
+      p.speed = speed;
+      p.inWater = inWater;
+      for (const e of emitters) { e.type = 0.01; e.count = Math.round(e.count * amount); }
+      this.gpuParticles.tint = this.shop.fxColor('spray');
+    }
+    this.gpuParticles.update(dt, this.time, emitters);
   }
 
   updateCamera(dt) {
@@ -836,6 +910,9 @@ export class GameEngine {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.shadowProg.program);
 
+    const cheap = this.gfx?.retro || this.gfx?.name === 'low';
+    this.frameNo = (this.frameNo || 0) + 1;
+    if (!cheap) {
     // Terrain into shadow map
     gl.uniformMatrix4fv(this.shadowProg.uniforms.uMVP, false, this.lightSpaceMat);
     this.terrain.draw();
@@ -852,6 +929,7 @@ export class GameEngine {
     gl.useProgram(this.foliageShadowProg.program);
     gl.uniformMatrix4fv(this.foliageShadowProg.uniforms.uLightSpaceMatrix, false, this.lightSpaceMat);
     this.foliage.trees.draw();
+    }
 
     // --- PASS 2: Planar Water Reflection Pass (mirrored camera across Y=0) ---
     unbindTextures();
@@ -861,6 +939,8 @@ export class GameEngine {
     mat4.multiply(this.reflViewProjMat, this.projMat, this.reflViewMat);
     invertMat4(this.reflInvViewProjMat, this.reflViewProjMat);
 
+    if (!cheap || this.frameNo % 2 === 0 || this.freshRefl !== this.reflFBO) {
+    this.freshRefl = this.reflFBO;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.reflFBO.fbo);
     gl.viewport(0, 0, this.reflFBO.width, this.reflFBO.height);
     gl.clearColor(0, 0, 0, 1);
@@ -868,6 +948,7 @@ export class GameEngine {
 
     this.drawSceneOpaque(this.reflViewProjMat, reflEye, sunDir, sunIntensity, -0.35, 1.0);
     this.drawSky(this.reflInvViewProjMat, reflEye, sunDir, sunIntensity);
+    }
 
     // --- PASS 3: Main HDR Scene Pass ---
     unbindTextures();
@@ -880,8 +961,9 @@ export class GameEngine {
     this.drawWater(sunDir, sunIntensity);
     this.drawSky(this.invViewProjMat, this.camPos, sunDir, sunIntensity);
     this.gpuParticles.render(this.viewProjMat, this.camPos, this.camRight, this.camUp, sunDir, sunIntensity, this.skyBaker.tex);
-    if (this.mode !== 'MENU' && this.mode !== 'SHOP') {
-      this.boatFx.render(this.viewProjMat, this.hdrFBO.height * this.projMat[5] * 0.5, this.time, this.racers, this.shop, this.pickups);
+    if (this.mode !== 'MENU') {
+      const shopView = this.mode === 'SHOP';
+      this.boatFx.render(this.viewProjMat, this.hdrFBO.height * this.projMat[5] * 0.5, this.time, shopView ? [this.player] : this.racers, this.shop, shopView ? [] : this.pickups);
     }
 
     // --- PASS 4: ACES Filmic Tone Mapping & Bloom Post-Process ---
@@ -1001,7 +1083,7 @@ export class GameEngine {
     gl.bindTexture(gl.TEXTURE_2D, this.skyBaker.tex);
     gl.uniform1i(fu.uSkyLUT, 1);
 
-    this.foliage.trees.draw();
+    if (clipSign < 0.5 || !(this.gfx?.retro || this.gfx?.name === 'low')) this.foliage.trees.draw();
     if (clipSign < 0.5 && this.gfx?.grass !== false) {
       // Grass rendered double-sided only in main camera pass
       gl.disable(gl.CULL_FACE);
@@ -1077,8 +1159,8 @@ export class GameEngine {
         const y = evalGerstner(it.x, it.z, this.time).height + (mine ? 0.55 + Math.sin(this.time * 2 + it.x) * 0.2 : model ? 1.7 + Math.sin(this.time * 3) * 0.25 : 0.5) + (it.fall || 0);
         mat4.fromTRS(this.modelMat, [it.x, y, it.z], mine ? this.time * 0.6 + it.x : this.time * 2.5, mine ? Math.sin(this.time + it.z) * 0.15 : 0, 0, mine || !model ? it.scale : 1);
         gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
-        gl.uniform3fv(bu.uHullColor, it.type === 'nitro' ? [0.456, 0.248, 0.0] : it.type === 'coin' ? [0.986, 0.791, 0.045] : it.type === 'shield' ? [1.0, 0.41, 0.008] : mine ? [0.014, 0.014, 0.018] : it.color);
-        gl.uniform3fv(bu.uAccentColor, mine ? [0.9, 0.05, 0.02] : it.type === 'coin' ? [0.649, 0.432, 0.0] : it.type === 'shield' ? [0.057, 0.195, 0.339] : it.color);
+        gl.uniform3fv(bu.uHullColor, it.type === 'nitro' ? [0.456, 0.248, 0.0] : it.type === 'coin' ? [0.986, 0.791, 0.045] : it.type === 'shield' ? [0.22, 0.02, 0.85] : mine ? [0.014, 0.014, 0.018] : it.color);
+        gl.uniform3fv(bu.uAccentColor, mine ? [0.9, 0.05, 0.02] : it.type === 'coin' ? [0.649, 0.432, 0.0] : it.type === 'shield' ? [0.5, 0.12, 1.0] : it.color);
         gl.uniform1f(bu.uMetallic, 0.5);
         gl.uniform1f(bu.uClearcoat, 0.8);
         gl.disable(gl.CULL_FACE);
@@ -1086,6 +1168,8 @@ export class GameEngine {
         gl.enable(gl.CULL_FACE);
       }
     }
+
+    this.drawWindmill(bu);
 
     const mon = this.horror && this.monster;
     if (mon) {
