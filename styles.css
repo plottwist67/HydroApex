@@ -359,11 +359,19 @@ kbd {
 }
 
 .paint-swatch {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.35);
+  background-size: cover;
+  background-position: center;
   flex-shrink: 0;
+}
+
+.paint-swatch.vivid-red {
+  border-color: #ff3b30;
+  box-shadow: 0 0 12px rgba(255, 45, 32, 0.75);
+  filter: brightness(1.25) saturate(1.45);
 }
 
 .paint-name {

@@ -11,13 +11,14 @@ import { createGPUParticleSystem } from '../shaders/particles.js';
 import { createPostProgram } from '../shaders/post.js';
 import { createTerrainWorld, WORLD_HALF_SIZE } from '../world/terrain.js';
 import { createFoliageWorld } from '../world/foliage.js';
+import { createEnvProps } from '../world/envProps.js';
 import { createWaterMesh } from '../world/waterMesh.js';
 import { createSpeedboatMesh, createBuoyMesh, createModelMesh, createMonsterMesh } from '../world/boatModel.js';
 import { createDemonMesh, createWingMesh, createDemonBoatMesh } from '../world/demonModel.js';
 import { MINE } from '../world/userModels.js';
 import { COIN, GATE, NITRO, SHIELD } from '../world/userModels.js';
 import { WINDMILL } from '../world/windmillData.js';
-import { MILL } from '../world/mill.js';
+import { MILL, LANDMARKS } from '../world/mill.js';
 import { driveAI } from './ai.js';
 import { getWaveUniformArray, evalGerstner } from './waves.js';
 import { resolveBoatCollisions, createPickups, updatePickups } from './features.js';
@@ -88,6 +89,7 @@ export class GameEngine {
     this.textures = generateProceduralTextures(gl, caps);
     // PS1: крупные тексели без фильтрации
     for (const tex of Object.values(this.textures)) {
+      if (!(tex instanceof WebGLTexture)) continue;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 2);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
@@ -95,6 +97,7 @@ export class GameEngine {
     }
     this.terrain = createTerrainWorld(gl);
     this.foliage = createFoliageWorld(gl, this.terrain);
+    this.envProps = createEnvProps(gl, this.terrain);
     this.waterMesh = createWaterMesh(gl);
     this.boatMesh = createSpeedboatMesh(gl);
     this.buoyMesh = createBuoyMesh(gl);
@@ -253,6 +256,7 @@ export class GameEngine {
     const gl = this.gl;
     this.gfx = g;
     for (const tex of Object.values(this.textures)) {
+      if (!(tex instanceof WebGLTexture)) continue;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, g.retro ? 2 : 0);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, g.retro ? gl.NEAREST_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR);
@@ -307,7 +311,8 @@ export class GameEngine {
       hdr: true,
       hasColorBufferFloat: this.caps.hasColorBufferFloat,
     });
-    this.reflFBO = createFramebuffer(gl, Math.max(160, Math.floor(w * 0.5)), Math.max(120, Math.floor(h * 0.5)), {
+    const reflScale = this.gfx?.phenomenal ? 0.75 : 0.5;
+    this.reflFBO = createFramebuffer(gl, Math.max(160, Math.floor(w * reflScale)), Math.max(120, Math.floor(h * reflScale)), {
       hdr: true,
       hasColorBufferFloat: this.caps.hasColorBufferFloat,
     });
@@ -716,7 +721,7 @@ export class GameEngine {
     return TOTAL_LAPS * g.reduce((s, a, i) => s + Math.hypot(a.x - g[(i + 1) % g.length].x, a.z - g[(i + 1) % g.length].z), 0);
   }
 
-  // мельница на берегу у старта, лопасти крутятся по ключам из FBX
+  // мельница на высоком ровном плато у старта, лопасти крутятся по ключам из FBX
   drawWindmill(bu) {
     const gl = this.gl;
     const { keys, duration, hub } = WINDMILL;
@@ -725,7 +730,7 @@ export class GameEngine {
     const angle = (keys[i] + (keys[Math.min(i + 1, keys.length - 1)] - keys[i]) * (f - i)) * Math.PI / 180;
     const c = Math.cos(angle), s = Math.sin(angle);
     const base = mat4.create(), local = mat4.create(), blades = mat4.create();
-    mat4.fromTRS(base, [MILL.x, this.terrain.getHeightAt(MILL.x, MILL.z) - 1.2, MILL.z], MILL.yaw, 0, 0, 1);
+    mat4.fromTRS(base, [MILL.x, this.terrain.getHeightAt(MILL.x, MILL.z) - 0.15, MILL.z], MILL.yaw, 0, 0, 1);
     local.set([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, hub[0], hub[1], hub[2], 1]);
     mat4.multiply(blades, base, local);
     gl.uniform1f(bu.uMetallic, 0.05);
@@ -737,6 +742,78 @@ export class GameEngine {
         gl.uniform3fv(bu.uHullColor, p.color);
         p.mesh.draw();
       }
+    }
+    gl.enable(gl.CULL_FACE);
+  }
+
+  // Процедурные объекты окружения (маяк, домик мельника, причал, камни, чайки — легко заменяются на свои модели)
+  drawEnvProps(bu) {
+    const gl = this.gl;
+    const { lighthouse, cabin, pier, millYard, rockBatches, seagull, birds } = this.envProps;
+
+    // 1. Двор мельницы (бочки, ящики, забор на плато)
+    mat4.fromTRS(this.modelMat, [MILL.x, this.terrain.getHeightAt(MILL.x, MILL.z) - 0.1, MILL.z], MILL.yaw, 0, 0, 1);
+    gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+    gl.uniform3fv(bu.uHullColor, [0.36, 0.22, 0.11]);
+    gl.uniform3fv(bu.uAccentColor, [0.52, 0.34, 0.16]);
+    gl.uniform1f(bu.uMetallic, 0.05);
+    gl.uniform1f(bu.uClearcoat, 0.1);
+    millYard.draw();
+
+    // 2. Домик мельника рядом с мельницей
+    const cab = LANDMARKS.cabin;
+    mat4.fromTRS(this.modelMat, [cab.x, this.terrain.getHeightAt(cab.x, cab.z) - 0.15, cab.z], cab.yaw, 0, 0, 1);
+    gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+    gl.uniform3fv(bu.uHullColor, [0.82, 0.77, 0.68]);
+    gl.uniform3fv(bu.uAccentColor, [0.54, 0.18, 0.10]);
+    gl.uniform1f(bu.uMetallic, 0.02);
+    gl.uniform1f(bu.uClearcoat, 0.08);
+    cabin.draw();
+
+    // 3. Береговой маяк на западном утёсе
+    const lh = LANDMARKS.lighthouse;
+    mat4.fromTRS(this.modelMat, [lh.x, this.terrain.getHeightAt(lh.x, lh.z) - 0.2, lh.z], lh.yaw, 0, 0, 1);
+    gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+    gl.uniform3fv(bu.uHullColor, [0.92, 0.91, 0.88]);
+    gl.uniform3fv(bu.uAccentColor, [0.76, 0.11, 0.09]);
+    gl.uniform1f(bu.uMetallic, 0.05);
+    gl.uniform1f(bu.uClearcoat, 0.2);
+    lighthouse.draw();
+
+    // 4. Деревянный причал в бухте у старта
+    const pr = LANDMARKS.pier;
+    mat4.fromTRS(this.modelMat, [pr.x, -0.2, pr.z], pr.yaw, 0, 0, 1);
+    gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+    gl.uniform3fv(bu.uHullColor, [0.34, 0.21, 0.11]);
+    gl.uniform3fv(bu.uAccentColor, [0.22, 0.14, 0.08]);
+    gl.uniform1f(bu.uMetallic, 0.02);
+    gl.uniform1f(bu.uClearcoat, 0.12);
+    pier.draw();
+
+    // 5. Кластеры камней Stone.fbx вдоль берегов и скал (3 статических батча)
+    mat4.identity(this.modelMat);
+    gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+    gl.uniform1f(bu.uMetallic, 0.04);
+    gl.uniform1f(bu.uClearcoat, 0.14);
+    for (const batch of rockBatches) {
+      gl.uniform3fv(bu.uHullColor, batch.color);
+      batch.mesh.draw();
+    }
+
+    // 6. Парящие чайки над бухтой и островом
+    gl.disable(gl.CULL_FACE);
+    gl.uniform3fv(bu.uHullColor, [0.94, 0.94, 0.96]);
+    gl.uniform1f(bu.uClearcoat, 0.1);
+    for (const b of birds) {
+      const ang = this.time * b.speed + b.phase;
+      const bx = b.cx + Math.cos(ang) * b.radius;
+      const bz = b.cz + Math.sin(ang) * b.radius;
+      const by = b.y + Math.sin(this.time * 2.4 + b.phase) * 1.4;
+      const yaw = b.speed > 0 ? -ang : -ang + Math.PI;
+      const bank = b.speed > 0 ? -0.22 : 0.22;
+      mat4.fromTRS(this.modelMat, [bx, by, bz], yaw, 0, bank, b.scale);
+      gl.uniformMatrix4fv(bu.uModel, false, this.modelMat);
+      seagull.draw();
     }
     gl.enable(gl.CULL_FACE);
   }
@@ -917,12 +994,24 @@ export class GameEngine {
     gl.uniformMatrix4fv(this.shadowProg.uniforms.uMVP, false, this.lightSpaceMat);
     this.terrain.draw();
 
-    // Boats into shadow map
+    // Boats & landmarks into shadow map
     for (const boat of this.racers) {
       this.boatMatrix(boat);
       mat4.multiply(this.mvpMat, this.lightSpaceMat, this.modelMat);
       gl.uniformMatrix4fv(this.shadowProg.uniforms.uMVP, false, this.mvpMat);
       this.boatMesh.draw();
+    }
+    const drawShadowProp = (mesh, x, y, z, yaw) => {
+      mat4.fromTRS(this.modelMat, [x, y, z], yaw, 0, 0, 1);
+      mat4.multiply(this.mvpMat, this.lightSpaceMat, this.modelMat);
+      gl.uniformMatrix4fv(this.shadowProg.uniforms.uMVP, false, this.mvpMat);
+      mesh.draw();
+    };
+    drawShadowProp(this.envProps.cabin, LANDMARKS.cabin.x, this.terrain.getHeightAt(LANDMARKS.cabin.x, LANDMARKS.cabin.z) - 0.15, LANDMARKS.cabin.z, LANDMARKS.cabin.yaw);
+    drawShadowProp(this.envProps.lighthouse, LANDMARKS.lighthouse.x, this.terrain.getHeightAt(LANDMARKS.lighthouse.x, LANDMARKS.lighthouse.z) - 0.2, LANDMARKS.lighthouse.z, LANDMARKS.lighthouse.yaw);
+    drawShadowProp(this.envProps.pier, LANDMARKS.pier.x, -0.2, LANDMARKS.pier.z, LANDMARKS.pier.yaw);
+    for (const p of this.millTower) {
+      drawShadowProp(p.mesh, MILL.x, this.terrain.getHeightAt(MILL.x, MILL.z) - 0.15, MILL.z, MILL.yaw);
     }
 
     // Trees into shadow map
@@ -986,6 +1075,7 @@ export class GameEngine {
     }
     const cinema = this.gfx?.cinema && !this.horror && !this.gfx?.retro;
     gl.uniform1f(gl.getUniformLocation(this.postProg.program, 'u_cinema'), cinema ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.postProg.program, 'u_phenomenal'), this.gfx?.phenomenal && !this.horror && !this.gfx?.retro ? 1 : 0);
     gl.uniform3fv(gl.getUniformLocation(this.postProg.program, 'u_sun'), cinema ? this.sunOnScreen(sunDir) : [0, 0, 0]);
     gl.bindVertexArray(this.emptyVAO);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1042,11 +1132,14 @@ export class GameEngine {
     const tu = this.terrainProg.uniforms;
     gl.uniformMatrix4fv(tu.uViewProj, false, viewProj);
     gl.uniformMatrix4fv(tu.uLightSpaceMatrix, false, this.lightSpaceMat);
+    const phenom = this.gfx?.phenomenal && !this.horror && !this.gfx?.retro ? 1.0 : 0.0;
     gl.uniform3fv(tu.uCamPos, camPos);
     gl.uniform3fv(tu.uSunDir, sunDir);
     gl.uniform1f(tu.uSunIntensity, sunIntensity);
+    gl.uniform1f(tu.uTime, this.time);
     gl.uniform1f(tu.uClipY, clipY);
     gl.uniform1f(tu.uClipSign, clipSign);
+    gl.uniform1f(tu.uPhenomenal, phenom);
 
     const texBindings = [
       ['uRockAlbedo', this.textures.rockAlbedo],
@@ -1110,6 +1203,7 @@ export class GameEngine {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.skyBaker.tex);
     gl.uniform1i(bu.uSkyLUT, 1);
+    gl.uniform1f(bu.uPhenomenal, phenom);
 
     const boatsToDraw = (this.mode === 'MENU' || this.mode === 'SHOP') ? [this.player] : this.racers;
     gl.disable(gl.CULL_FACE);
@@ -1120,10 +1214,24 @@ export class GameEngine {
       gl.uniform3fv(bu.uAccentColor, boat.paint.accent);
       gl.uniform1f(bu.uMetallic, boat.paint.metallic);
       gl.uniform1f(bu.uClearcoat, boat.paint.clearcoat);
-      gl.uniform1f(gl.getUniformLocation(this.boatProg.program, 'uPattern'), boat.paint.pattern || 0);
+      gl.uniform1f(bu.uPattern, boat.paint.pattern || 0);
+      const skinTex = boat.paint.skinTex ? this.textures.skins?.[boat.paint.skinTex] : null;
+      if (skinTex) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, skinTex);
+        gl.uniform1i(bu.uSkinTex, 2);
+        gl.uniform1f(bu.uHasSkinTex, 1.0);
+        gl.uniform1f(bu.uSkinScale, boat.paint.skinScale || 0.45);
+        gl.uniform1f(bu.uSkinBoost, boat.paint.skinBoost || 0.0);
+      } else {
+        gl.uniform1f(bu.uHasSkinTex, 0.0);
+        gl.uniform1f(bu.uSkinBoost, 0.0);
+      }
       this.boatMesh.draw();
     }
-    gl.uniform1f(gl.getUniformLocation(this.boatProg.program, 'uPattern'), 0);
+    gl.uniform1f(bu.uHasSkinTex, 0.0);
+    gl.uniform1f(bu.uSkinBoost, 0.0);
+    gl.uniform1f(bu.uPattern, 0);
     // катер демона: украшения, всадник и машущие крылья
     if (this.boss && this.mode !== 'MENU' && this.mode !== 'SHOP') {
       const d = this.demon;
@@ -1170,6 +1278,7 @@ export class GameEngine {
     }
 
     this.drawWindmill(bu);
+    this.drawEnvProps(bu);
 
     const mon = this.horror && this.monster;
     if (mon) {
@@ -1219,6 +1328,7 @@ export class GameEngine {
     gl.uniform2f(wu.uResolution, this.hdrFBO.width, this.hdrFBO.height);
     gl.uniform1f(wu.uWorldHalfSize, WORLD_HALF_SIZE);
     gl.uniform4fv(wu.uWaves, this.waveUniforms);
+    gl.uniform1f(wu.uPhenomenal, this.gfx?.phenomenal && !this.horror && !this.gfx?.retro ? 1.0 : 0.0);
 
     // Upload stern wake trails for up to 4 active moving boats
     const wakeArr = new Float32Array(48);

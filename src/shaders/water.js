@@ -94,6 +94,7 @@ export function createWaterProgram(gl) {
   uniform vec4 uWakeTrails[12];
   uniform mat4 uHullInv[12];
   uniform int uHullCount;
+  uniform float uPhenomenal;
 
   // true, если точка воды оказалась внутри корпуса лодки
   bool insideHull(vec3 wp) {
@@ -131,8 +132,21 @@ export function createWaterProgram(gl) {
     float s2 = texture(uFoamTex, uv2).g;
     float sx = texture(uFoamTex, uv1 + vec2(0.015, 0.0)).g;
     float sz = texture(uFoamTex, uv2 + vec2(0.0, 0.015)).g;
+    float nx = (s1 - sx) * 8.0;
+    float nz = (s2 - sz) * 8.0;
+    if (uPhenomenal > 0.5) {
+      // Extra high-frequency capillary ripple layers for crisp sun-path shimmer
+      vec2 uv3 = pos * 0.34 + vec2(t * 0.09, t * 0.07);
+      vec2 uv4 = pos * 0.62 - vec2(t * 0.11, -t * 0.08);
+      float s3 = texture(uFoamTex, uv3).g;
+      float s3x = texture(uFoamTex, uv3 + vec2(0.02, 0.0)).g;
+      float s4 = texture(uFoamTex, uv4).g;
+      float s4z = texture(uFoamTex, uv4 + vec2(0.0, 0.02)).g;
+      nx += (s3 - s3x) * 5.5;
+      nz += (s4 - s4z) * 5.5;
+    }
     float strength = 0.42 * distFade;
-    return vec3((s1 - sx) * strength * 8.0, 1.0, (s2 - sz) * strength * 8.0);
+    return vec3(nx * strength, 1.0, nz * strength);
   }
 
   float calcShadow(vec4 lightPos) {
@@ -190,6 +204,15 @@ export function createWaterProgram(gl) {
     vec3 shallowWater = vec3(0.04, 0.28, 0.30);
     float shallowFactor = exp(-waterDepth * 0.22);
     vec3 refracted = mix(deepWater, shallowWater, shallowFactor);
+
+    if (uPhenomenal > 0.5 && waterDepth < 6.5) {
+      // Shimmering seabed caustics visible through shallow turquoise water
+      vec2 cuv = vWorldPos.xz * 0.22 + N.xz * 0.35;
+      float c1 = sin(cuv.x * 2.1 + uTime * 1.9 + sin(cuv.y * 1.7 - uTime * 1.4));
+      float c2 = sin(cuv.y * 2.4 - uTime * 1.6 + sin(cuv.x * 2.0 + uTime * 1.2));
+      float caustics = smoothstep(0.5, 0.98, abs(c1 * c2)) * (1.0 - smoothstep(0.0, 6.5, waterDepth));
+      refracted += vec3(0.04, 0.16, 0.15) * caustics * sunCol;
+    }
 
     float sssDot = max(dot(V, normalize(-uSunDir + N * 0.5)), 0.0);
     float sss = sssDot * sssDot * sssDot * (0.35 + vCrest * 1.4);

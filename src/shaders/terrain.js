@@ -42,8 +42,10 @@ export function createTerrainProgram(gl) {
   uniform vec3 uCamPos;
   uniform vec3 uSunDir;
   uniform float uSunIntensity;
+  uniform float uTime;
   uniform float uClipY;
   uniform float uClipSign; // 0 = no clip, +1 = keep y >= uClipY
+  uniform float uPhenomenal;
 
   uniform sampler2D uRockAlbedo;
   uniform sampler2D uRockNormal;
@@ -97,6 +99,16 @@ export function createTerrainProgram(gl) {
     float bias = max(0.0022 * (1.0 - dot(N, uSunDir)), 0.0006);
     vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
     float shadow = 0.0;
+    if (uPhenomenal > 0.5) {
+      // 9-tap soft PCF shadows
+      for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+          float pcfDepth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * texelSize * 1.25).r;
+          shadow += (proj.z - bias > pcfDepth) ? 0.0 : 1.0;
+        }
+      }
+      return shadow / 9.0;
+    }
     // Fast 5-tap rotated PCF
     vec2 offs[5] = vec2[5](vec2(0.0), vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
     for (int i = 0; i < 5; i++) {
@@ -160,6 +172,14 @@ export function createTerrainProgram(gl) {
     if (h < 0.0) {
       float subDepth = clamp(-h * 0.14, 0.0, 1.0);
       albedo = mix(albedo, vec3(0.015, 0.065, 0.085), subDepth);
+      if (uPhenomenal > 0.5 && h > -6.5) {
+        // Animated underwater caustics on shallow seabed
+        vec2 cuv = vWorldPos.xz * 0.22;
+        float c1 = sin(cuv.x * 2.1 + uTime * 1.9 + sin(cuv.y * 1.7 - uTime * 1.4));
+        float c2 = sin(cuv.y * 2.4 - uTime * 1.6 + sin(cuv.x * 2.0 + uTime * 1.2));
+        float caustics = smoothstep(0.55, 0.98, abs(c1 * c2)) * (1.0 - smoothstep(0.0, 6.5, -h));
+        albedo += vec3(0.06, 0.14, 0.13) * caustics;
+      }
     }
 
     vec3 V = normalize(uCamPos - vWorldPos);

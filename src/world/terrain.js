@@ -2,6 +2,7 @@
 import { fbm2D, ridgedFbm2D, smoothstep, clamp, lerp } from '../math.js';
 import { createTexture2D } from '../gl/context.js';
 import { distanceToTrack } from '../game/trackData.js';
+import { MILL, LANDMARKS } from './mill.js';
 
 export const WORLD_HALF_SIZE = 780;
 const GRID_RES = 160; // 160x160 grid => ~9.7m vertex spacing, ~51k triangles
@@ -40,6 +41,18 @@ export function evaluateTerrainHeight(x, z) {
       h += cliffBoost * (localNoise - 0.42) * 52.0;
     }
   }
+
+  // Smooth flat hilltop plateaus under Windmill, Mill Cabin, and Lighthouse so nothing sits on a steep slope
+  const flattenPad = (px, pz, targetY, innerR, outerR) => {
+    const d = Math.hypot(x - px, z - pz);
+    if (d < outerR) {
+      const t = 1.0 - smoothstep(innerR, outerR, d);
+      h = lerp(h, targetY, t);
+    }
+  };
+  flattenPad(MILL.x, MILL.z, MILL.plateauY, 13.0, 32.0);
+  flattenPad(LANDMARKS.cabin.x, LANDMARKS.cabin.z, LANDMARKS.cabin.plateauY, 8.5, 22.0);
+  flattenPad(LANDMARKS.lighthouse.x, LANDMARKS.lighthouse.z, LANDMARKS.lighthouse.plateauY, 8.0, 22.0);
 
   return h;
 }

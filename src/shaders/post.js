@@ -18,7 +18,7 @@ export function createPostProgram(gl) {
   uniform sampler2D uSceneTex;
   uniform float uExposure;
   uniform float u_retro, u_bloom, u_vivid, u_horror, u_time;
-  uniform float u_brightness, u_contrast, u_saturation, u_vignette, u_cinema;
+  uniform float u_brightness, u_contrast, u_saturation, u_vignette, u_cinema, u_phenomenal;
   uniform vec3 u_sun; // солнце на экране: x, y, видимость
 
   out vec4 fragColor;
@@ -45,11 +45,13 @@ export function createPostProgram(gl) {
     if (u_bloom > 0.5) {
       vec3 glow = vec3(0.0);
       vec2 px1 = 1.0 / vec2(textureSize(uSceneTex, 0));
-      for (int i = 0; i < 16; i++) {
-        float a = float(i) * 2.4, r = 2.0 + float(i);
+      int taps = u_phenomenal > 0.5 ? 24 : 16;
+      for (int i = 0; i < 24; i++) {
+        if (i >= taps) break;
+        float a = float(i) * 2.39996, r = (u_phenomenal > 0.5 ? 2.5 : 2.0) + float(i) * (u_phenomenal > 0.5 ? 1.35 : 1.0);
         glow += max(texture(uSceneTex, vUv + vec2(cos(a), sin(a)) * r * px1).rgb - 1.0 / uExposure, 0.0);
       }
-      hdr += glow / 16.0 * 0.25;
+      hdr += glow / float(taps) * (u_phenomenal > 0.5 ? 0.32 : 0.25);
     }
 
     if (u_cinema > 0.5) {
@@ -63,16 +65,18 @@ export function createPostProgram(gl) {
       hdr = mix(hdr, (a + b + c + e) * 0.25, smoothstep(0.15, 0.5, edge) * 0.85);
       // лучи от солнца
       if (u_sun.z > 0.01) {
-        vec2 step_ = (u_sun.xy - vUv) / 40.0;
+        int raySteps = u_phenomenal > 0.5 ? 48 : 32;
+        vec2 step_ = (u_sun.xy - vUv) / float(raySteps + 8);
         float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5);
         vec3 rays = vec3(0.0);
-        for (int i = 0; i < 32; i++) {
+        for (int i = 0; i < 48; i++) {
+          if (i >= raySteps) break;
           vec2 p = vUv + step_ * (float(i) + jitter);
           vec3 s = texture(uSceneTex, p).rgb * uExposure;
-          float near = 1.0 - smoothstep(0.0, 0.45, length((p - u_sun.xy) * vec2(1.6, 1.0)));
-          rays += max(s - 0.75, 0.0) * near * (1.0 - float(i) / 32.0);
+          float near = 1.0 - smoothstep(0.0, 0.52, length((p - u_sun.xy) * vec2(1.6, 1.0)));
+          rays += max(s - 0.72, 0.0) * near * (1.0 - float(i) / float(raySteps));
         }
-        hdr += min(rays / 12.0, vec3(0.2)) * u_sun.z / uExposure;
+        hdr += min(rays / (u_phenomenal > 0.5 ? 14.0 : 12.0), vec3(u_phenomenal > 0.5 ? 0.28 : 0.2)) * u_sun.z / uExposure;
       }
     }
 

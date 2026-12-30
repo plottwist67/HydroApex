@@ -159,6 +159,42 @@ export function generateProceduralTextures(gl, caps) {
     extAniso: caps.extAniso,
   });
 
+  const loadSkinTex = (url, fallbackRGBA, crisp = false) => {
+    const tex = createTexture2D(gl, 1, 1, {
+      data: new Uint8Array(fallbackRGBA),
+      minFilter: crisp ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR,
+      magFilter: crisp ? gl.NEAREST : gl.LINEAR,
+      wrap: gl.REPEAT,
+      mipmaps: !crisp,
+      anisotropy: aniso,
+      extAniso: caps.extAniso,
+    });
+    if (typeof Image !== 'undefined') {
+      const img = new Image();
+      img.onload = () => {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        if (crisp) {
+          // Keep grainy noise texture ultra-crisp without mipmap averaging
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        } else {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        }
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        if (caps.extAniso && aniso > 1) {
+          gl.texParameterf(gl.TEXTURE_2D, caps.extAniso.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      };
+      img.src = url;
+    }
+    return tex;
+  };
+
   return {
     rockAlbedo: makeTex(rockAlbedo),
     rockNormal: makeTex(rockNormal),
@@ -167,5 +203,9 @@ export function generateProceduralTextures(gl, caps) {
     sandAlbedo: makeTex(sandAlbedo),
     sandNormal: makeTex(sandNormal),
     foam: makeTex(foamData),
+    skins: {
+      pacman: loadSkinTex('./assets/skins/pacman.png', [255, 168, 0, 255], false),
+      grainy_red: loadSkinTex('./assets/skins/grainy_red.png', [210, 12, 12, 255], true),
+    },
   };
 }

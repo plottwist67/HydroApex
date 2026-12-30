@@ -1,4 +1,4 @@
-import { MILL } from './mill.js';
+import { MILL, LANDMARKS } from './mill.js';
 import { TREE, GRASS } from './userModels.js';
 // Procedural Instanced Coastal Trees & Grass Clusters matching Boat's Sculpted Style
 import { hash2, clamp } from '../math.js';
@@ -63,7 +63,12 @@ export function createFoliageWorld(gl, terrain) {
       const jx = gx + (hash2(ix + 101, iz) - 0.5) * treeStep * 0.85;
       const jz = gz + (hash2(ix, iz + 203) - 0.5) * treeStep * 0.85;
       const h = terrain.getHeightAt(jx, jz);
-      if (h < 2.2 || h > 36.0 || Math.hypot(jx - MILL.x, jz - MILL.z) < 16) continue;
+      if (
+        h < 2.2 || h > 36.0 ||
+        Math.hypot(jx - MILL.x, jz - MILL.z) < 20 ||
+        Math.hypot(jx - LANDMARKS.cabin.x, jz - LANDMARKS.cabin.z) < 12 ||
+        Math.hypot(jx - LANDMARKS.lighthouse.x, jz - LANDMARKS.lighthouse.z) < 14
+      ) continue;
 
       const [, ny] = terrain.getNormalAt(jx, jz);
       if (ny < 0.77) continue;
@@ -120,7 +125,7 @@ export function createFoliageWorld(gl, terrain) {
 // Густой подшёрсток для высоких настроек: лёгкие клочки (десяток треугольников) и цветы.
 // Карта поделена на плитки, рисуются только те, что рядом с камерой и не за спиной.
 const TILE = 80;
-const LEVELS = { 1: { step: 2.6, range: 140 }, 2: { step: 1.5, range: 210 } };
+const LEVELS = { 1: { step: 2.6, range: 140 }, 2: { step: 1.5, range: 210 }, 3: { step: 1.15, range: 260 } };
 
 function clumpGeometry(flower) {
   const out = [];

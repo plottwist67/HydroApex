@@ -50,13 +50,14 @@ window.addEventListener('DOMContentLoaded', () => {
   const shop = new ShopState();
   let shopTab = 'paint';
   const VISUAL = { brightness: 100, contrast: 100, saturation: 100, vignette: 100, fov: 0, shake: 100, particles: 1, scanlines: true, lush: 0, cinema: false, fps: true };
-  const preset = (name, height, shadows, bloom, vivid, retro = false, lush = 0, cinema = false) => ({ name, height, shadows, bloom, vivid, retro, lush, cinema, grass: true, scanlines: retro });
+  const preset = (name, height, shadows, bloom, vivid, retro = false, lush = 0, cinema = false, phenomenal = false) => ({ name, height, shadows, bloom, vivid, retro, lush, cinema, phenomenal, grass: true, scanlines: retro });
   const PRESETS = {
     retro: preset('retro', 240, 1024, false, false, true),
     low: { ...preset('low', 320, 1024, false, false), grass: false },
     medium: preset('medium', 540, 1024, false, true),
     high: preset('high', 720, 2048, true, true, false, 1, true),
     ultra: preset('ultra', 1080, 4096, true, true, false, 2, true),
+    phenomenal: preset('phenomenal', 1440, 4096, true, true, false, 3, true, true),
   };
   const saveGraphics = () => {
     try { localStorage.setItem('hydro_apex_gfx', JSON.stringify(engine.gfx)); } catch { /* недоступно */ }
@@ -206,9 +207,10 @@ window.addEventListener('DOMContentLoaded', () => {
         statusHtml = `<span class="status-locked">● ${paint.price} монет</span>`;
       }
 
+      const swatchStyle = paint.swatch.replace(/"/g, "'");
       card.innerHTML = `
         <div class="paint-top">
-          <div class="paint-swatch" style="background: ${paint.swatch}"></div>
+          <div class="paint-swatch${paint.skinBoost ? ' vivid-red' : ''}" style="background: ${swatchStyle}"></div>
           <div>
             <div class="paint-name">${paint.name}</div>
             <div class="paint-desc">${paint.desc}</div>
@@ -396,7 +398,7 @@ window.addEventListener('DOMContentLoaded', () => {
           div.innerHTML = `
             <div class="standing-left">
               <strong>#${row.place}</strong>
-              <span class="mini-swatch" style="background:${row.color}"></span>
+              <span class="mini-swatch" style="background:${String(row.color).replace(/"/g, "'")}"></span>
               <span>${row.name}</span>
             </div>
             <span>${row.isPlayer ? 'ВЫ' : 'ИИ'}</span>

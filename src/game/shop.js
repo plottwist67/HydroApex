@@ -119,7 +119,12 @@ BOAT_PAINTS.push(
   { id: 'tex_galaxy', name: 'Галактика', desc: 'Туманности и светящиеся звёзды', price: 11500, pattern: 7, hull: [0.012, 0.006, 0.07], accent: [0.35, 0.03, 0.45], metallic: 0.3, clearcoat: 1.0, swatch: 'radial-gradient(circle at 25% 30%,#fff 2%,transparent 3%),radial-gradient(circle at 70% 70%,#fff 2%,transparent 3%),linear-gradient(135deg,#103,#92b,#103)' },
   { id: 'tex_lava', name: 'Лавовый Разлом', desc: 'Корка с раскалёнными трещинами', price: 13000, pattern: 8, hull: [0.015, 0.008, 0.006], accent: [1, 0.18, 0], metallic: 0.3, clearcoat: 1.0, swatch: 'repeating-linear-gradient(60deg,#210 0 12px,#f60 12px 15px)' },
   { id: 'tex_holo', name: 'Голограмма', desc: 'Переливается всеми цветами радуги', price: 15000, pattern: 12, hull: [0.8, 0.8, 0.8], accent: [0.1, 0.1, 0.1], metallic: 0.3, clearcoat: 1.0, swatch: 'linear-gradient(135deg,#f66,#fd6,#6f9,#6cf,#c7f)' },
+  { id: 'tex_pacman', name: 'PacMan', desc: 'Золотой глянец с огненными полумесяцами и звёздами', price: 10500, skinTex: 'pacman', skinScale: 0.28, hull: [0.98, 0.66, 0.02], accent: [0.95, 0.14, 0.02], metallic: 0.35, clearcoat: 1.0, swatch: "url('./assets/skins/pacman.png') center / cover no-repeat" },
+  { id: 'tex_grainy_red', name: 'Зернистый красный', desc: 'Яркий светящийся рубин с угольной крошкой', price: 2900, skinTex: 'grainy_red', skinScale: 0.11, skinBoost: 1.0, hull: [1.0, 0.08, 0.06], accent: [0.06, 0.06, 0.06], metallic: 0.65, clearcoat: 1.0, swatch: "url('./assets/skins/grainy_red.png') center / cover no-repeat" },
 );
+
+// Сортируем весь каталог скинов строго по возрастанию цены
+BOAT_PAINTS.sort((a, b) => a.price - b.price || (a.pattern || 0) - (b.pattern || 0));
 
 export const HORROR_PRICE = 6666;
 export const HORROR_BONUS = 2; // во сколько раз больше денег в хорроре

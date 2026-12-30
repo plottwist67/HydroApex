@@ -17,6 +17,7 @@ export function createBoatProgram(gl) {
   out vec3 vWorldPos;
   out vec3 vWorldNormal;
   out vec3 vLocalPos;
+  out vec3 vLocalNormal;
   out float vMatId;
   out vec4 vLightSpacePos;
 
@@ -26,6 +27,7 @@ export function createBoatProgram(gl) {
     vWorldPos = wp.xyz;
     vWorldNormal = normalize(mat3(uModel) * aNormal);
     vLocalPos = aPosition;
+    vLocalNormal = normalize(aNormal);
     vMatId = aMatId;
     vLightSpacePos = uLightSpaceMatrix * wp;
     gl_Position = uViewProj * wp;
@@ -41,6 +43,7 @@ export function createBoatProgram(gl) {
   in vec3 vWorldPos;
   in vec3 vWorldNormal;
   in vec3 vLocalPos;
+  in vec3 vLocalNormal;
   in float vMatId;
   in vec4 vLightSpacePos;
 
@@ -54,8 +57,13 @@ export function createBoatProgram(gl) {
   uniform float uClipY;
   uniform float uClipSign;
   uniform float uPattern;
+  uniform float uHasSkinTex;
+  uniform float uSkinScale;
+  uniform float uSkinBoost;
+  uniform float uPhenomenal;
   uniform sampler2D uShadowMap;
   uniform sampler2D uSkyLUT;
+  uniform sampler2D uSkinTex;
 
   out vec4 fragColor;
 
@@ -66,8 +74,35 @@ export function createBoatProgram(gl) {
     proj = proj * 0.5 + 0.5;
     if (proj.z > 1.0 || proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) return 1.0;
     float bias = max(0.002 * (1.0 - dot(N, uSunDir)), 0.0005);
+    if (uPhenomenal > 0.5) {
+      vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
+      float s = 0.0;
+      vec2 offs[5] = vec2[5](vec2(0.0), vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
+      for (int i = 0; i < 5; i++) {
+        float pcf = texture(uShadowMap, proj.xy + offs[i] * texel).r;
+        s += (proj.z - bias > pcf) ? 0.25 : 1.0;
+      }
+      return s * 0.2;
+    }
     float pcf = texture(uShadowMap, proj.xy).r;
     return (proj.z - bias > pcf) ? 0.25 : 1.0;
+  }
+
+  vec3 sampleSkinTriplanar(vec3 p, vec3 n, float scale, float sharpAxis, out vec3 rawSrgb) {
+    vec3 an = abs(n);
+    if (sharpAxis > 0.5) {
+      // Pick dominant axis so fine granular textures never blur across 3 blended planes
+      vec2 uv = (an.y >= an.x && an.y >= an.z) ? p.xz : (an.x >= an.z ? p.zy : p.xy);
+      rawSrgb = texture(uSkinTex, uv * scale).rgb;
+    } else {
+      vec3 w = an * an * an;
+      w /= max(w.x + w.y + w.z, 1e-5);
+      vec3 cx = texture(uSkinTex, p.zy * scale).rgb;
+      vec3 cy = texture(uSkinTex, p.xz * scale).rgb;
+      vec3 cz = texture(uSkinTex, p.xy * scale).rgb;
+      rawSrgb = cx * w.x + cy * w.y + cz * w.z;
+    }
+    return pow(max(rawSrgb, vec3(1e-4)), vec3(2.2));
   }
 
   float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
@@ -172,7 +207,19 @@ export function createBoatProgram(gl) {
       emissive = 1.8;
     }
 
-    if (mat == 0 && uPattern > 0.5) {
+    if (mat == 0 && uHasSkinTex > 0.5) {
+      vec3 rawSrgb;
+      baseColor = sampleSkinTriplanar(vLocalPos, normalize(vLocalNormal), max(uSkinScale, 0.05), uSkinBoost, rawSrgb);
+      if (uSkinBoost > 0.5) {
+        // High-contrast crisp red-and-black grain from texture so every speckle stands out sharply
+        float grain = smoothstep(0.24, 0.56, rawSrgb.r);
+        vec3 blackGrain = vec3(0.012, 0.012, 0.016);
+        vec3 vividRedGrain = vec3(1.55, 0.045, 0.025);
+        baseColor = mix(blackGrain, vividRedGrain, grain);
+        roughness = mix(0.42, 0.08, grain);
+        emissive = grain * 0.42;
+      }
+    } else if (mat == 0 && uPattern > 0.5) {
       float glow;
       baseColor = skin(vLocalPos, glow);
       emissive = glow;
@@ -181,6 +228,13 @@ export function createBoatProgram(gl) {
     if (mat == 0 && metallic > 0.35) {
       float flake = fract(sin(dot(floor(vLocalPos * 140.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
       roughness = clamp(roughness + (flake - 0.5) * 0.06, 0.08, 0.45);
+    }
+
+    if (uPhenomenal > 0.5 && mat == 0) {
+      // Wet waterline sheen near the bottom of the hull
+      float wetHull = 1.0 - smoothstep(-0.05, 0.42, vLocalPos.y);
+      roughness = mix(roughness, 0.06, wetHull * 0.75);
+      clearcoat = max(clearcoat, wetHull * 0.95);
     }
 
     float NdotV = clamp(dot(N, V), 0.001, 1.0);
@@ -213,8 +267,9 @@ export function createBoatProgram(gl) {
     float F_coat = (0.04 + 0.96 * omv5) * clearcoat;
     float D_coat = D_GGX(NdotH, 0.06);
     vec3 coatSpec = vec3(D_coat * NdotL * 0.25 * shadow * sunCol + envSky) * F_coat;
+    vec3 rimGlow = (mat == 0 && uSkinBoost > 0.5) ? vec3(1.0, 0.08, 0.05) * (omv2 * omv * 0.65) : vec3(0.0);
 
-    vec3 color = diffuse + specDirect + specEnv + coatSpec + baseColor * emissive;
+    vec3 color = diffuse + specDirect + specEnv + coatSpec + baseColor * emissive + rimGlow;
     color = applyAerialPerspective(color, uCamPos, vWorldPos, L, uSunIntensity, uSkyLUT);
     fragColor = vec4(color, 1.0);
   }`;
