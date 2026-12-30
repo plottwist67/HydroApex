@@ -76,7 +76,7 @@ export function createFoliageWorld(gl, terrain) {
   }
 
   // Scatter dense realistic grass clusters across island hills
-  const grassStep = 5;
+  const grassStep = matchMedia('(pointer: coarse)').matches ? 9 : 5;
   for (let gz = -660; gz <= 660; gz += grassStep) {
     for (let gx = -660; gx <= 660; gx += grassStep) {
       const ix = Math.round(gx / grassStep);

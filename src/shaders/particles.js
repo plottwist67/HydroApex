@@ -192,6 +192,7 @@ export function createGPUParticleSystem(gl) {
   uniform vec3 uSunDir;
   uniform float uSunIntensity;
   uniform sampler2D uSkyLUT;
+  uniform vec3 uTint;
 
   out vec4 fragColor;
 
@@ -212,6 +213,7 @@ export function createGPUParticleSystem(gl) {
     vec3 sprayColor = mix(vec3(0.75, 0.88, 0.94), vec3(1.0), 0.55) * (sunCol * 0.7 + skyCol * 0.75);
 
     sprayColor = applyAerialPerspective(sprayColor, uCamPos, vWorldPos, uSunDir, uSunIntensity, uSkyLUT);
+    if (vType > 0.005 && vType < 0.5) sprayColor *= uTint;
     float alpha = clamp(soft * vAlpha * sparkle * mix(0.55, 0.35, vType), 0.0, 0.85);
     fragColor = vec4(sprayColor, alpha);
   }`;
@@ -387,6 +389,7 @@ export function createGPUParticleSystem(gl) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, skyLUT);
       gl.uniform1i(u.uSkyLUT, 0);
+      gl.uniform3fv(u.uTint, this.tint || [1, 1, 1]);
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

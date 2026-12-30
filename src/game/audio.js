@@ -10,7 +10,7 @@ export class SoundEngine {
     this.filter = null;
     this.waterGain = null;
     // пул музыки для гонок: чтобы добавить трек, положи файл в assets и допиши имя
-    this.tracks = ['race.mp3', 'music2.mp3', 'track3.mp3'].map((f) => new URL(`../../assets/${f}`, import.meta.url).href);
+    this.tracks = ['race.mp3', 'music2.mp3', 'track3.mp3', 'emotion1.mp3', 'emotion2.mp3', 'emotion4.mp3'].map((f) => new URL(`../../assets/${f}`, import.meta.url).href);
     this.trackIndex = Math.floor(Math.random() * this.tracks.length);
     this.music = new Audio(this.tracks[this.trackIndex]);
     this.music.loop = true;
@@ -28,13 +28,18 @@ export class SoundEngine {
     if (wanted) {
       this.enabled = true;
       // браузер разрешает звук только после первого действия игрока
+      // на телефонах pointerdown не всегда считается действием игрока, поэтому слушаем все жесты
       const unlock = () => {
+        if (!this.enabled) return;
         if (!this.ctx) this.init();
-        this.ctx?.resume();
-        this.masterGain?.gain.setTargetAtTime(this.enabled ? 0.35 * this.volumes.sfx : 0, this.ctx.currentTime, 0.05);
+        if (!this.ctx || this.ctx.state === 'running') return;
+        this.ctx.resume().then(() => {
+          this.masterGain?.gain.setTargetAtTime(this.enabled ? 0.35 * this.volumes.sfx : 0, this.ctx.currentTime, 0.05);
+        }).catch(() => {});
       };
-      window.addEventListener('pointerdown', unlock, { once: true, capture: true });
-      window.addEventListener('keydown', unlock, { once: true, capture: true });
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+        window.addEventListener(type, unlock, { capture: true });
+      }
     }
   }
 

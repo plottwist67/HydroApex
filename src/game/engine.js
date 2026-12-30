@@ -37,13 +37,16 @@ export const TIME_PRESETS = {
   night: { elevationDeg: 32, azimuthDeg: 140, sunIntensity: 1.6, exposure: 1.15 },
 };
 
+// общий множитель тяги соперников: 1.5 = на 50% сильнее исходного, 1 = исходные
+const AI_BOOST = 1.5;
+
 export const DIFFICULTY = {
-  easy: { power: 0.88, skill: 0.8, drain: 1, reward: 0.7 },
-  normal: { power: 0.99, skill: 0.88, drain: 1, reward: 1 },
-  hard: { power: 1.14, skill: 0.965, drain: 0.75, reward: 1.7 },
-  expert: { power: 1.18, skill: 0.975, drain: 0.65, reward: 2.3 },
-  insane: { power: 1.22, skill: 0.985, drain: 0.55, reward: 3 },
-  nightmare: { power: 1.29, skill: 1, drain: 0.45, reward: 4.5 },
+  easy: { power: 0.86, skill: 0.76, drain: 1, reward: 0.7 },
+  normal: { power: 0.97, skill: 0.85, drain: 1, reward: 1 },
+  hard: { power: 1.07, skill: 0.92, drain: 0.9, reward: 1.7 },
+  expert: { power: 1.12, skill: 0.94, drain: 0.8, reward: 2.3 },
+  insane: { power: 1.17, skill: 0.96, drain: 0.72, reward: 3 },
+  nightmare: { power: 1.24, skill: 0.975, drain: 0.6, reward: 4.5 },
 };
 
 // без мин ехать легче (денег меньше), без бонусов труднее (денег больше)
@@ -198,7 +201,7 @@ export class GameEngine {
   setDifficulty(key) {
     this.difficulty = DIFFICULTY[key] ? key : 'normal';
     const d = DIFFICULTY[this.difficulty];
-    this.aiBoats.forEach((b, i) => { b.power = d.power; b.drain = d.drain; b.aiSkill = d.skill + (i % 4) * 0.02; });
+    this.aiBoats.forEach((b, i) => { b.power = b.basePower = d.power * AI_BOOST; b.drain = d.drain; b.aiSkill = d.skill + (i % 4) * 0.02; });
   }
 
   setMatch(m) {
@@ -214,14 +217,14 @@ export class GameEngine {
 
   makePickups() {
     const m = this.match || { bonuses: 1, mines: 1 };
-    // щит нужен только против мин
-    return createPickups().filter((p) => (p.type === 'mine' ? m.mines : p.type === 'shield' ? m.mines && m.bonuses : m.bonuses));
+    // переключатель убирает только щиты; нитро и монеты на карте всегда
+    return createPickups().filter((p) => (p.type === 'mine' ? m.mines : p.type === 'shield' ? m.bonuses : true));
   }
 
   rewardMult() {
     const m = this.match;
     return DIFFICULTY[m.difficulty].reward * (m.laps / 2) * (0.5 + m.rivals / 6) * (this.horror ? HORROR_BONUS : 1)
-      * (m.mines ? 1 : NO_MINES_REWARD) * (m.bonuses ? 1 : NO_PICKUPS_REWARD);
+      * (m.mines ? 1 : NO_MINES_REWARD);
   }
 
   setHorror(on) {
@@ -269,7 +272,7 @@ export class GameEngine {
   }
 
   applyUpgrades() {
-    const p = this.player, lv = (id) => this.shop.level(id);
+    const p = this.player, lv = (id) => (this.net ? 3 : this.shop.level(id)); // онлайн все на максимуме
     p.power = 1 + 0.04 * lv('engine');
     p.drain = 1 - 0.15 * lv('tank');
     p.shieldTime = 7 + 2 * lv('shield');
@@ -312,6 +315,7 @@ export class GameEngine {
     if (this.randomTime) this.rollTime();
     // в хорроре на старте только игрок и демон
     this.boss = !!this.horror && !this.net;
+    this.skyDirty = true;
     this.aiBoats = this.net ? this.net.order.filter((b) => b !== this.player)
       : this.boss ? [this.demon] : this.allAi.slice(0, this.match.rivals);
     this.racers = [this.player, ...this.aiBoats];
@@ -335,7 +339,7 @@ export class GameEngine {
     this.camYawSmooth = grid[0].yaw;
     vec3.copy(this.camFollowPos, this.player.pos);
     this.camWaveSmoothY = 0;
-    this.pickups = this.boss ? createPickups() : this.makePickups();
+    this.pickups = this.boss ? createPickups().filter((p) => p.type !== 'coin') : this.makePickups();
     // онлайн: мины и щиты не синхронизируются, поэтому их нет
     if (this.net) this.pickups = this.pickups.filter((p) => p.type === 'nitro' || p.type === 'coin');
     this.shake = 0;
@@ -376,7 +380,11 @@ export class GameEngine {
 
   // онлайн: гонка кончается, когда ты финишировал или все остальные уже на финише
   raceOver() {
-    if (!this.net) return this.player.finished;
+    if (!this.net) {
+      const bots = this.racers.filter((b) => b !== this.player);
+      return this.player.finished || (!this.boss && bots.length > 0 && bots.every((b) => b.finished));
+    }
+    if (this.net.alone) return true; // соперники вышли посреди гонки
     const others = this.racers.filter((b) => b !== this.player);
     const over = this.player.finished || (others.length > 0 && others.every((b) => b.finished));
     if (!over) return false;
@@ -414,6 +422,7 @@ export class GameEngine {
   returnToMenu() {
     this.sound.stopCountdown();
     this.boss = false;
+    this.skyDirty = true;
     this.bossWon = false;
     this.boatFx.reset();
     const grid = this.raceManager.getStartGrid(4);
@@ -462,7 +471,8 @@ export class GameEngine {
   }
 
   getPlayerInput() {
-    let throttle = this.touchInput.throttle;
+    const t = this.touchInput;
+    let throttle = t.auto ? (t.brake ? -0.5 : 1) : t.throttle;
     let steer = this.touchInput.steer;
     let boost = this.touchInput.boost;
 
@@ -476,7 +486,7 @@ export class GameEngine {
       throttle: clamp(throttle, -0.5, 1.0),
       steer: clamp(steer, -1.0, 1.0),
       boost,
-      drift: this.keys.has('Space'),
+      drift: this.keys.has('Space') || !!t.drift,
     };
   }
 
@@ -545,6 +555,11 @@ export class GameEngine {
       if (ai.remote) { this.net?.apply(ai, dt, this.time, this.terrain); continue; }
       ai.launch = Math.min(1, Math.max(0, (this.raceTime - 2) / 6));
       const aiInput = ai.demon ? driveDemon(this.raceManager, ai) : driveAI(this.raceManager, ai, this.player, this.pickups, this.time);
+      // отставшие от игрока соперники поднажимают, чтобы гонка не разваливалась
+      if (!ai.demon) {
+        const behind = (this.player.pos[0] - ai.pos[0]) * Math.sin(ai.yaw) + (this.player.pos[2] - ai.pos[2]) * Math.cos(ai.yaw) > 25;
+        ai.power = (ai.basePower || 1) + (behind && this.standings.indexOf(ai) > this.standings.indexOf(this.player) ? 0.14 : 0);
+      }
       ai.update(dt, this.time, this.terrain, aiInput);
     }
 
@@ -613,7 +628,7 @@ export class GameEngine {
       const place = this.standings.indexOf(this.player) + 1;
       const time = this.player.finished ? this.player.finishTime : this.raceTime;
       const avgLap = time / TOTAL_LAPS;
-      const isNewBest = this.player.finished && this.shop.bestLap === null || avgLap < this.shop.bestLap;
+      const isNewBest = this.player.finished && (this.shop.bestLap === null || avgLap < this.shop.bestLap);
       if (isNewBest) {
         this.shop.bestLap = avgLap;
       }
@@ -637,6 +652,7 @@ export class GameEngine {
     const emitters = [];
     for (const boat of this.racers) {
       const list = boat.getParticleEmitters();
+      if (boat.isPlayer) for (const e of list) e.type = 0.01; // метка для цвета брызг игрока
       for (const e of list) {
         if (emitters.length < 8) emitters.push(e);
       }
@@ -644,6 +660,7 @@ export class GameEngine {
     const amount = this.gfx?.particles ?? 1;
     for (const e of emitters) e.count = Math.round(e.count * amount);
     this.gpuParticles.update(dt, this.time, emitters);
+    this.gpuParticles.tint = this.shop.fxColor('spray');
     this.boatFx.update(dt, this.racers, amount);
 
     this.sound.updateBoat(this.player.speed, playerInput.throttle, this.player.boosting, this.mode === 'RACING');
@@ -758,7 +775,8 @@ export class GameEngine {
   }
 
   getSunVector() {
-    const preset = this.horror ? { elevationDeg: 9, azimuthDeg: 250, sunIntensity: 11, exposure: 1.6 }
+    const preset = this.boss ? { elevationDeg: 32, azimuthDeg: 140, sunIntensity: 2.6, exposure: 1.5 } // босс только ночью
+      : this.horror ? { elevationDeg: 9, azimuthDeg: 250, sunIntensity: 9, exposure: 1.3 }
       : TIME_PRESETS[this.timePreset] || TIME_PRESETS.sunset;
     const el = preset.elevationDeg * Math.PI / 180;
     const az = preset.azimuthDeg * Math.PI / 180;

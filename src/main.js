@@ -1,3 +1,5 @@
+import { scheduleFinale } from './game/finale.js';
+import { setupFps, setupTouch } from './game/mobile.js';
 import { setupNet } from './game/net.js';
 import { setupLanguage } from './i18n.js';
 // UI Wiring & Entry Point
@@ -132,6 +134,10 @@ window.addEventListener('DOMContentLoaded', () => {
             return;
           }
           engine.setHorror(shop.horrorOn);
+          if (shop.horrorOn) { // в хорроре онлайна нет
+            document.getElementById('net-leave').click();
+            document.getElementById('net-panel').classList.add('hidden');
+          }
           renderMatch();
           say(shop.horrorOn ? 'Он проснулся' : 'Обычный режим');
           refreshTopStats();
@@ -353,6 +359,7 @@ window.addEventListener('DOMContentLoaded', () => {
         refreshTopStats();
         if (res.boss) {
           showBossEnd(res);
+          scheduleFinale(engine, res.won);
           return;
         }
         document.getElementById('finish-title').textContent = `${res.place} МЕСТО!`;
@@ -399,6 +406,8 @@ window.addEventListener('DOMContentLoaded', () => {
   updateVisibility('MENU');
   engine.start();
   setupNet(engine);
+  setupFps();
+  setupTouch(engine);
 
   // Button events
   document.getElementById('btn-race').addEventListener('click', () => {
@@ -428,8 +437,22 @@ window.addEventListener('DOMContentLoaded', () => {
     e.currentTarget.blur(); // иначе пробел (нитро) нажмёт кнопку ещё раз
   });
 
-  document.getElementById('btn-pause').addEventListener('click', () => {
-    engine.togglePause();
+  // на телефоне click не приходит, пока другой палец держит руль, поэтому ловим само касание
+  const pauseBtn = document.getElementById('btn-pause');
+  let tappedAt = 0;
+  const onPause = () => {
+    // онлайн паузы нет: открываем меню комнаты с кнопкой выхода
+    if (engine.net) document.getElementById('net-panel').classList.toggle('hidden');
+    else engine.togglePause();
+    pauseBtn.blur();
+  };
+  pauseBtn.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    tappedAt = performance.now();
+    onPause();
+  });
+  pauseBtn.addEventListener('click', () => {
+    if (performance.now() - tappedAt > 700) onPause();
   });
   document.getElementById('btn-resume').addEventListener('click', () => {
     engine.togglePause();
@@ -512,7 +535,7 @@ window.addEventListener('DOMContentLoaded', () => {
     bonuses: [[1, 'Вкл'], [0, 'Выкл']],
     mines: [[1, 'Вкл'], [0, 'Выкл']],
   };
-  const LABELS = { difficulty: 'Соперники', rivals: 'Катеров', laps: 'Кругов', bonuses: 'Бонусы', mines: 'Мины' };
+  const LABELS = { difficulty: 'Соперники', rivals: 'Катеров', laps: 'Кругов', bonuses: 'Щиты', mines: 'Мины' };
   const match = { difficulty: 'normal', rivals: 3, laps: 2, bonuses: 1, mines: 1 };
   try { Object.assign(match, JSON.parse(localStorage.getItem('hydro_apex_match'))); } catch { /* пусто */ }
   const box = document.getElementById('match-setup');
@@ -547,6 +570,16 @@ window.addEventListener('DOMContentLoaded', () => {
   renderMatch();
   engine.setHorror(shop.horrorOn);
   startHorror(engine);
+
+  // проверка скримера: открой игру с ?scare в конце адреса и кликни один раз
+  if (new URLSearchParams(location.search).has('scare')) {
+    window.addEventListener('click', () => {
+      if (!engine.sound.enabled) engine.sound.toggle();
+      if (!engine.sound.ctx) engine.sound.init();
+      document.getElementById('sound-btn').textContent = 'Звук: Вкл';
+      scheduleFinale(engine, false);
+    }, { once: true });
+  }
 
   // Keyboard Controls
   window.addEventListener('keydown', (e) => {

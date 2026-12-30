@@ -25,7 +25,9 @@ function chain(mb, pts, r0, r1, mat) {
   for (let i = 0; i < n; i++) tube(mb, pts[i], pts[i + 1], r0 + (r1 - r0) * (i / n), r0 + (r1 - r0) * ((i + 1) / n), mat);
 }
 
-export function createDemonMesh(gl) {
+export const createDemonMesh = (gl) => buildDemon().build(gl);
+
+export function buildDemon() {
   const mb = new MeshBuilder();
   tube(mb, [0, 2.0, -0.2], [0, 3.1, -0.1], 0.75, 0.6, 0, 8);     // таз
   tube(mb, [0, 3.1, -0.1], [0, 4.9, 0.45], 0.6, 1.35, 0, 8);     // грудь
@@ -59,7 +61,7 @@ export function createDemonMesh(gl) {
   chain(mb, [[0, 2.2, -0.6], [0, 1.2, -1.7], [0.35, 1.0, -2.8], [0.9, 1.6, -3.6], [1.0, 2.7, -3.8]], 0.3, 0.09, 0);
   tube(mb, [1.0, 2.7, -3.8], [1.0, 3.05, -3.8], 0.08, 0.4, 1, 4); // наконечник хвоста
   tube(mb, [1.0, 3.05, -3.8], [1.0, 3.75, -3.85], 0.4, 0.0, 1, 4);
-  return mb.build(gl);
+  return mb;
 }
 
 // одно крыло от плеча; side = 1 или -1

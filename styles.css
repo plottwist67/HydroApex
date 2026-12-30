@@ -807,3 +807,109 @@ body.horror #pickup-toast { margin-top: 90px; }
 #net-panel input, #net-panel button { font: inherit; padding: 10px; color: #fff; background: #111653; border: 2px solid #8f9bff; cursor: pointer; }
 #net-panel button:disabled { opacity: .4; }
 #net-list { white-space: pre-line; line-height: 2; color: #ffe14a; }
+
+
+/* место, круг, время */
+.hud-top-left #hud-place { display: block; font-size: 52px; line-height: 1.3; color: #ffe14a; text-shadow: 4px 4px 0 #000; }
+.hud-top-left #hud-place small { font-size: 24px; color: #fff; }
+.hud-top-left .hud-line { display: flex; justify-content: space-between; gap: 14px; margin-top: 8px; font-size: 13px; }
+body.horror .hud-top-left #hud-place { color: #ff3b30; }
+#fps { position: fixed; left: 8px; bottom: 6px; z-index: 80; font: 12px monospace; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+/* телефон */
+body.touch { overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch #gl-canvas, #steer-pad, #touch-buttons button { touch-action: none; }
+#steer-pad { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: 24px; width: 210px; height: 90px; border: 2px solid #fff8; border-radius: 45px; background: #0006; pointer-events: auto; display: grid; place-items: center; }
+#steer-pad i { width: 64px; height: 64px; border-radius: 50%; background: #fffc; pointer-events: none; }
+#touch-buttons { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: 24px; display: grid; grid-template-columns: repeat(2, 84px); gap: 10px; pointer-events: auto; }
+#touch-buttons button { height: 70px; border: 2px solid #fff8; border-radius: 16px; background: #0007; color: #fff; font: 700 13px system-ui, sans-serif; }
+#touch-buttons button.on { background: #ff5a1fcc; }
+#touch-buttons [data-k="boost"] { grid-column: 2; grid-row: 1 / 3; height: auto; }
+#touch-buttons [data-k="drift"] { grid-column: 1; grid-row: 1; }
+#rotate-hint { display: none; }
+.touch .hud-bottom-right { bottom: auto; top: 104px; right: 12px; transform: scale(.7); transform-origin: top right; }
+.touch .boost-wrap { left: 50%; transform: translateX(-50%); bottom: 8px; width: 150px; }
+.touch .boost-label, .touch #minimap { display: none; }
+@media (orientation: portrait) {
+  .touch #rotate-hint { display: block; position: fixed; top: 38%; left: 10%; right: 10%; text-align: center; font: 700 16px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 4px #000; }
+  .touch #steer-pad { width: 160px; }
+  .touch #touch-buttons { grid-template-columns: repeat(2, 68px); }
+}
+
+/* во время гонки только нужное */
+body:has(#race-hud:not(.hidden)) :is(.brand-pill, .select-pill, .icon-pill, .coin-pill) { display: none; }
+body.touch .minimap-wrap, body.touch .boost-label { display: none; }
+body.touch .hud-top-right { top: 10px; right: max(12px, env(safe-area-inset-right)); zoom: 1; display: flex; flex-direction: row-reverse; gap: 8px; width: auto; }
+body.touch .hud-bottom-right { top: 62px; bottom: auto; right: max(12px, env(safe-area-inset-right)); transform: none; zoom: .6; }
+body.touch #steer-pad { border-radius: 45px; }
+body.touch #steer-pad i { border-radius: 50%; }
+body.touch .hud-top-left { zoom: .85; }
+.hud-top-left { min-width: 176px; }
+.hud-top-left .hud-label { font-size: 11px; }
+.hud-top-left :is(.hud-line span, .hud-line small, #hud-time) { font-size: 13px; }
+
+/* ===== Телефоны и низкие экраны: всё помещается без полос прокрутки ===== */
+@media (max-height: 560px), (max-width: 700px) {
+  .menu-card, .shop-grid, .standings-list { scrollbar-width: none; }
+  .menu-card::-webkit-scrollbar, .shop-grid::-webkit-scrollbar, .standings-list::-webkit-scrollbar { display: none; }
+  .menu-card .lead, .menu-card .keys, .menu-card .record { display: none; }
+
+  #shop-screen { position: fixed; inset: 0; z-index: 45; padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); align-items: stretch; }
+  .shop-drawer { width: 100%; max-width: 620px; height: 100%; max-height: none; min-height: 0; padding: 8px 10px; box-sizing: border-box; }
+  .shop-header { margin-bottom: 6px; align-items: center; flex: none; }
+  .shop-header .badge { display: none; }
+  .shop-header h2 { margin: 0; font-size: 12px; }
+  .shop-tabs { flex: none; flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  .shop-tabs .btn { flex: 1; padding: 6px 2px; font-size: 8px; }
+  .shop-grid { flex: 1 1 0; min-height: 0; margin-bottom: 6px; grid-auto-rows: max-content; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .shop-footer { flex: none; margin: 0; padding-top: 4px; }
+  #btn-shop-race, #btn-shop-back { padding: 6px 14px; line-height: 1.6; font-size: 9px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #menu-screen { align-items: flex-end; }
+  .menu-card { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "title setup" "actions setup"; align-content: end; align-items: end; column-gap: 16px;
+    width: 100%; max-width: none; max-height: calc(100vh - 60px); box-sizing: border-box; padding: 0 max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
+  .menu-card h1 { grid-area: title; font-size: 26px; margin: 0 0 8px; }
+  .menu-card .menu-actions { grid-area: actions; margin: 0; gap: 4px; }
+  .menu-actions button, #btn-race { font-size: 13px; line-height: 2.6; }
+  #match-setup { grid-area: setup; margin: 0; gap: 3px; padding: 8px 10px; background: #070a2acc; }
+  .match-row { grid-template-columns: 74px 36px 92px 36px; }
+  #match-setup button { width: 36px; padding: 6px 0; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .menu-card { max-height: calc(100dvh - 80px); padding: 0 14px 14px; max-width: 100%; box-sizing: border-box; }
+  .menu-card h1 { font-size: 30px; margin-bottom: 10px; }
+  .match-row { grid-template-columns: 1fr 36px 96px 36px; }
+  #match-setup button { width: 36px; padding: 6px 0; }
+}
+/* баланс монет должен быть виден в магазине */
+@media (max-height: 560px), (max-width: 700px) {
+  #shop-screen { padding-top: 52px; }
+  body:has(#shop-screen:not(.hidden)) #top-bar { z-index: 50; padding-top: 6px; top: 0; }
+  body:has(#shop-screen:not(.hidden)) #top-bar .brand-pill { visibility: hidden; }
+  #fps { display: none; }
+}
+@media (max-width: 700px) and (orientation: portrait) { #shop-screen { padding-top: 108px; } }
+
+/* пауза и «на трассу» нужны только на телефоне; на компьютере это Esc и R */
+body:not(.touch) #btn-pause, body:not(.touch) #btn-respawn { display: none; }
+body.touch #btn-pause, body.touch #btn-respawn:not(.alert) { background: linear-gradient(180deg, #2b3a9e, #0c0f3d); border: 3px solid #b9c0f5; opacity: 1; }
+
+/* предупреждение при запуске */
+#warning { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; overflow: auto; padding: 16px; text-align: center; color: #eee; }
+#warning > div { margin: auto; max-width: 640px; }
+#warning h2 { color: #ff3b30; font-size: clamp(13px, 3.4vw, 22px); }
+#warning p { font-size: clamp(8px, 1.6vw, 11px); line-height: 1.9; }
+#warning button { font: inherit; font-size: 11px; color: #fff; background: #8a0f0a; border: 3px solid #ff6a5e; padding: 14px 18px; cursor: pointer; }
+
+body.horror #btn-online { display: none; }
+
+/* пиксельный шрифт PS1 лежит в игре, интернет для него не нужен */
+@font-face { font-family: 'Press Start 2P'; font-display: swap; src: url(assets/ps1-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+25A0-25FF; }
+@font-face { font-family: 'Press Start 2P'; font-display: swap; src: url(assets/ps1-cyrillic.woff2) format('woff2'); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+#warning, #warning *, #fps, #rotate-hint, #touch-buttons button, #pickup-toast, #boss-screen *, #net-panel * { font-family: 'Press Start 2P', monospace !important; }
+#warning { animation: warn-out .4s 5s forwards; }
+@keyframes warn-out { to { opacity: 0; visibility: hidden; } }
+.warn-bar { height: 10px; margin: 18px auto 0; max-width: 260px; border: 2px solid #ff6a5e; }
+.warn-bar i { display: block; height: 100%; background: #ff3b30; animation: warn-fill 5s steps(20) forwards; }
+@keyframes warn-fill { from { width: 100%; } to { width: 0; } }

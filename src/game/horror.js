@@ -1,5 +1,8 @@
 // Хоррор-режим в духе PS1: кровавый дождь, шёпот, силуэт и скримеры
 import { toEn } from '../i18n.js';
+import { paintDemonFace } from './demonFace.js';
+import { getDemonHead } from './demon3d.js';
+
 
 const LINES = ['ОНО ЗА ТОБОЙ', 'НЕ ОГЛЯДЫВАЙСЯ', 'ТЫ УЖЕ ЗДЕСЬ БЫЛ', 'ПОМОГИ НАМ'];
 const BOSS_LINES = ['Я ПРЯМО ЗА СПИНОЙ', 'ТЫ НЕ УЙДЁШЬ', 'СБАВЬ ХОД'];
@@ -20,7 +23,7 @@ export function startHorror(engine) {
   let nextWeird = 0; // когда в меню снова раздастся странный звук (0 = ещё не назначено)
   const drops = Array.from({ length: 45 }, () => ({ x: rand(0, 340), y: rand(0, 180), v: rand(120, 260) }));
   let drips = [], last = performance.now(), nextEvent = 0, face = 0, line = '', lineT = 0, wasOn = false;
-  let pulse = 0, bolt = 5, flash = 0, nextFace = 0;
+  let pulse = 0, bolt = 5, flash = 0;
 
   const rect = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x | 0, y | 0, w, h); };
 
@@ -28,43 +31,8 @@ export function startHorror(engine) {
   const head = document.createElement('canvas');
   head.width = head.height = 200;
   const h = head.getContext('2d');
-  const oval = (x, y, rx, ry, inner, outer) => {
-    const g = h.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry));
-    g.addColorStop(0.35, inner);
-    g.addColorStop(1, outer);
-    h.fillStyle = g;
-    h.beginPath();
-    h.ellipse(x, y, rx, ry, 0, 0, 7);
-    h.fill();
-  };
-  const crack = (x, y, color, steps) => {
-    h.strokeStyle = color;
-    h.lineWidth = 1;
-    h.beginPath();
-    h.moveTo(x, y);
-    for (let i = 0; i < steps; i++) h.lineTo((x += rand(-6, 6)), (y += rand(-2, 7)));
-    h.stroke();
-  };
-  oval(100, 100, 68, 98, '#cfc8b4', '#1c1410');
-  for (let i = 0; i < 40; i++) crack(rand(45, 155), rand(10, 130), 'rgba(70,10,25,0.6)', 7);
-  for (const x of [68, 134]) {
-    oval(x, 72, 25, x < 100 ? 22 : 28, '#000', 'rgba(60,0,0,0)');
-    oval(x, 72, 16, x < 100 ? 14 : 19, '#000', '#000');
-    oval(x + 2, 74, 3, 3, '#fff', '#a00');
-    for (let i = 0; i < 4; i++) crack(x + rand(-9, 9), 86, '#5a0000', 9);
-  }
-  oval(100, 150, 34, 48, '#000', '#2a0000');
-  h.fillStyle = '#c9bd8c';
-  for (let x = 72; x < 128; x += 7) {
-    for (const [y, dir] of [[115, 1], [190, -1]]) {
-      h.beginPath();
-      h.moveTo(x, y);
-      h.lineTo(x + 6, y);
-      h.lineTo(x + rand(1, 5), y + dir * rand(8, 22));
-      h.fill();
-    }
-  }
-  const SCREAM = 1.4;
+  h.drawImage(paintDemonFace(400), 0, 0, 200, 200);
+  const SCREAM = 1.5;
 
   function jumpscare(now) {
     if (engine.mode !== 'RACING') return; // в меню не пугаем
@@ -72,7 +40,7 @@ export function startHorror(engine) {
     engine.shake = 0.9;
     if (engine.sound.enabled) {
       engine.sound.duck(SCREAM * 1000 + 600);
-      scream.volume = Math.min(1, engine.sound.volumes.scream);
+      scream.volume = engine.sound.volumes.scream ? 0.7 : 0;
       scream.currentTime = 0;
       scream.play().catch(() => {});
     }
@@ -82,7 +50,16 @@ export function startHorror(engine) {
     const t = SCREAM - face;
     const size = 120 + Math.min(1, t * 6) * 110 + t * 60;
     rect('#000', 0, 0, 320, 180);
-    ctx.drawImage(head, 160 - size / 2 + rand(-7, 7), 96 - size / 2 + rand(-7, 7), size, size * rand(0.97, 1.08));
+    const model = getDemonHead();
+    if (model) {
+      ctx.drawImage(model.render(16 / 9, {
+        dist: 14 - Math.min(1, t / 0.3) ** 3 * 12 - t * 0.5, // влетает в камеру
+        jaw: 0.55 + Math.sin(t * 45) * 0.12,
+        yaw: Math.sin(t * 17) * 0.15, roll: Math.sin(t * 23) * 0.12, x: rand(-0.06, 0.06), y: -0.15 + rand(-0.06, 0.06),
+      }), 0, 0, 320, 180);
+    } else {
+      ctx.drawImage(head, 160 - size / 2 + rand(-7, 7), 96 - size / 2 + rand(-7, 7), size, size * rand(0.97, 1.08));
+    }
     for (let i = 0; i < 9; i++) {
       const y = rand(0, 180) | 0;
       ctx.drawImage(canvas, 0, y, 320, 4, rand(-18, 18), y, 320, 4);
@@ -196,12 +173,10 @@ export function startHorror(engine) {
         engine.sound.playTone(34, 0.9, 'sawtooth', 0.6);
       }
       if (flash > 0) { flash -= dt; rect(`rgba(255,230,230,${Math.max(0, flash)})`, 0, 0, 320, 180); }
-      // впервые подошёл вплотную: лицо в камеру, не чаще раза в 25 с
-      if (Math.hypot(gx, gz) < 9 && now > nextFace) { nextFace = now + 25000; jumpscare(now); face = 0.7; }
     }
     if (lineT > 0) {
       lineT -= dt;
-      ctx.font = 'bold 14px monospace';
+      ctx.font = "10px 'Press Start 2P', monospace";
       ctx.textAlign = 'center';
       ctx.fillStyle = '#c00';
       ctx.fillText(document.documentElement.lang === 'en' ? toEn(line) : line, 160 + rand(-1, 1), 48);

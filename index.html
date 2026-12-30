@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>HYDRO APEX — Гонка на катерах</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" />
-  <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <canvas id="gl-canvas"></canvas>
@@ -98,7 +97,7 @@
     <h3>Звук</h3>
     <label>Музыка <input id="vol-music" type="range" min="0" max="100"></label>
     <label>Эффекты <input id="vol-sfx" type="range" min="0" max="100"></label>
-    <label>Additional sounds <input id="vol-scream" type="range" min="0" max="100"></label>
+    <label>Calm Music <input id="vol-scream" type="range" min="0" max="100"></label>
   </div>
 
   <!-- Countdown -->
@@ -109,32 +108,19 @@
   <!-- In-Race HUD -->
   <section id="race-hud" class="hidden">
     <div class="hud-top-left glass">
-      <div class="hud-row">
-        <div class="hud-metric">
-          <span class="hud-label">МЕСТО</span>
-          <span id="hud-place" class="hud-big">1<small>/4</small></span>
-        </div>
-        <div class="hud-metric">
-          <span class="hud-label">КРУГ</span>
-          <span id="hud-lap" class="hud-big">1<small>/2</small></span>
-        </div>
-        <div class="hud-metric">
-          <span class="hud-label">ВОРОТА</span>
-          <span id="hud-gate" class="hud-big">1<small>/12</small></span>
-        </div>
-      </div>
-      <div class="hud-timer">
-        <span>ВРЕМЯ</span>
-        <strong id="hud-time">00:00.0</strong>
-      </div>
+      <span class="hud-label">МЕСТО</span>
+      <span id="hud-place">1<small>/4</small></span>
+      <div class="hud-line"><span>КРУГ</span><span id="hud-lap">1<small>/2</small></span></div>
+      <div class="hud-line"><strong id="hud-time">00:00.0</strong></div>
+      <span id="hud-gate" hidden></span>
     </div>
 
     <div class="hud-top-right">
       <div class="minimap-wrap glass">
         <canvas id="minimap-canvas" width="144" height="144"></canvas>
       </div>
-      <button id="btn-pause" class="btn ghost small">Пауза (Esc)</button>
-      <button id="btn-respawn" class="btn ghost small">Респавн (R)</button>
+      <button id="btn-pause" class="btn ghost small">Пауза</button>
+      <button id="btn-respawn" class="btn ghost small">Вернуть на трассу</button>
     </div>
 
     <div class="hud-bottom-right glass">
@@ -237,5 +223,13 @@
     <button id="net-close">Назад</button>
   </div>
   
+  <div id="warning" role="alertdialog" aria-label="Warning">
+    <div>
+      <h2>⚠ ВНИМАНИЕ / WARNING</h2>
+      <p>В игре есть скримеры, резкие громкие звуки, мигающий свет и пугающие образы.<br>Не играйте при эпилепсии или болезнях сердца. Убавьте громкость наушников.</p>
+      <p>This game has jumpscares, sudden loud sounds, flashing lights and disturbing images.<br>Do not play if you have epilepsy or a heart condition. Lower your headphone volume.</p>
+      <div class="warn-bar"><i></i></div>
+    </div>
+  </div>
 </body>
 </html>

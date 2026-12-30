@@ -2,6 +2,8 @@
 import { clamp, lerp } from '../math.js';
 import { evalGerstner } from './waves.js';
 
+const MAX_SPEED = 250 / 3.6; // км/ч → м/с
+
 export class BoatBody {
   constructor({ name = 'Игрок', isPlayer = false, paint, x = 0, z = 0, yaw = 0 }) {
     this.name = name;
@@ -126,24 +128,45 @@ export class BoatBody {
     const along = this.vel[0] * fx + this.vel[2] * fz;
     this.turbo = Math.max(0, (this.turbo || 0) - stepDt);
     if (Math.abs(this.spin) > 1) { this.driftDir = 0; this.driftCharge = 0; this.driftLevel = 0; } // удар сбивает занос
-    if (!this.driftDir && input.drift && Math.abs(targetSteer) > 0.3 && along > 12 && this.inWater) {
+    if (!this.driftDir && input.drift && Math.abs(targetSteer) > 0.15 && along > 8 && this.inWater) {
       this.driftDir = Math.sign(targetSteer);
       this.driftCharge = 0;
     }
     if (this.driftDir) {
-      if (input.drift && along > 9) {
-        this.driftCharge += stepDt * (0.65 + 0.55 * Math.max(0, targetSteer * this.driftDir));
-        const level = this.driftCharge > 1.8 ? 3 : this.driftCharge > 1.0 ? 2 : this.driftCharge > 0.4 ? 1 : 0;
+      if (input.drift && along > 6) {
+        this.driftCharge += stepDt * (0.85 + 0.45 * Math.max(0, targetSteer * this.driftDir));
+        const level = this.driftCharge > 1.6 ? 3 : this.driftCharge > 0.9 ? 2 : this.driftCharge > 0.35 ? 1 : 0;
+        if (level) this.boost = Math.min(1, this.boost + stepDt * 0.08); // дрифт заряжает нитро
         this.driftLevel = level;
       } else {
         if (this.driftLevel) {
           this.turboLevel = this.driftLevel;
-          this.turbo = [1.1, 1.7, 2.5][this.driftLevel - 1];
-          this.boost = Math.min(1, this.boost + 0.12 * this.driftLevel);
+          this.turbo = [1.0, 1.7, 2.6][this.driftLevel - 1];
+          this.boost = Math.min(1, this.boost + 0.1 * this.driftLevel);
+          // рывок вперёд в момент отпускания
+          const kick = [3, 5, 8][this.driftLevel - 1];
+          this.vel[0] += fx * kick;
+          this.vel[2] += fz * kick;
         }
         this.driftDir = 0;
         this.driftCharge = 0;
         this.driftLevel = 0;
+      }
+    }
+
+    // hold drift while airborne, land straight: mini-turbo
+    if (this.isPlayer) {
+      if (!this.inWater) {
+        this.airTime = (this.airTime || 0) + stepDt;
+        if (input.drift) this.trick = true;
+      } else {
+        if (this.trick && this.airTime > 0.18 && Math.abs(this.spin) < 1) {
+          this.turboLevel = 2;
+          this.turbo = 0.6;
+          this.boost = Math.min(1, this.boost + 0.06);
+        }
+        this.trick = false;
+        this.airTime = 0;
       }
     }
 
@@ -164,10 +187,12 @@ export class BoatBody {
 
     // Lateral keel resistance (high grip at low/med speed, controlled tail slide at high speed)
     let latGrip = this.inWater ? lerp(6.2, 4.6, clamp(Math.abs(fwdSpeed) / 45, 0, 1)) : 0.35;
-    if (this.driftDir && this.inWater) latGrip = 3.0; // корму сносит наружу
+    const fast = this.isPlayer ? clamp((Math.abs(fwdSpeed) - 18) / 22, 0, 1) : 0;
+    latGrip *= 1 - fast * 0.35; // на скорости корму заносит
+    if (this.driftDir && this.inWater) latGrip = 4.5; // корму сносит наружу
 
     const braking = targetThrottle < 0 && fwdSpeed > 2 ? 14 : 0;
-    const netFwd = thrust - dragForce - braking + (this.driftDir ? Math.abs(latSpeed) * 1.8 : 0);
+    const netFwd = thrust - dragForce - braking + (this.driftDir ? 4 + Math.abs(latSpeed) * 1.8 : 0);
     const netLat = -latSpeed * latGrip;
 
     this.vel[0] += (fx * netFwd + rx * netLat) * stepDt;
@@ -189,9 +214,16 @@ export class BoatBody {
     const speedFactor = clamp(Math.abs(fwdSpeed) / 6.0, 0.35, 1.0);
     const dirSign = fwdSpeed >= -1.0 ? 1 : -1;
     // в заносе лодка крутится круче, руль подправляет радиус
-    const turn = this.driftDir ? this.driftDir * 0.6 + this.steer * 0.55 : this.steer;
-    const targetAngVel = -turn * 1.8 * speedFactor * dirSign * (this.inWater ? 1.0 : 0.3);
+    const turn = this.driftDir ? this.driftDir * 0.6 + this.steer * 0.45 : this.steer;
+    const heavy = this.driftDir ? 1.15 : 1 - fast * 0.3; // крутой поворот на скорости берётся дрифтом
+    const targetAngVel = -turn * heavy * 1.8 * speedFactor * dirSign * (this.inWater ? 1.0 : 0.3);
     this.angularVel = lerp(this.angularVel, targetAngVel, clamp(stepDt * 11.0, 0, 1));
+    // потолок скорости: цепочки дрифтов не должны разгонять без предела
+    const flat = Math.hypot(this.vel[0], this.vel[2]);
+    if (flat > MAX_SPEED) {
+      this.vel[0] *= MAX_SPEED / flat;
+      this.vel[2] *= MAX_SPEED / flat;
+    }
     this.yaw += (this.angularVel + this.spin) * stepDt;
     this.spin *= Math.exp(-3.0 * stepDt);
 

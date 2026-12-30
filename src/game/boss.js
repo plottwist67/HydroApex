@@ -8,9 +8,9 @@ export const FINAL_LINK = '';
 export const BOSS = {
   name: 'Демон',
   laps: 3,
-  power: [1.15, 1.2, 1.25], // тяга по кругам: чем больше, тем труднее
-  mineEvery: [6.5, 4.8, 3.4],      // раз в сколько секунд сбрасывает мину (0 = не сбрасывает)
-  winCoins: 6000,
+  power: [1.74, 1.83, 1.89], // тяга по кругам: чем больше, тем труднее
+  mineEvery: [9, 7, 5.5],      // раз в сколько секунд сбрасывает мину (0 = не сбрасывает)
+  winCoins: 15000,
   loseCoins: 400,
 };
 
@@ -39,8 +39,8 @@ export function driveDemon(race, b) {
 }
 
 // Атаки по кругам: мины за кормой, бросок мины тебе под нос, ударная волна
-const THROW_EVERY = [9, 6, 4];
-export const WAVE = { charge: 1.2, radius: 20, every: [13, 9, 7] };
+const THROW_EVERY = [0, 9, 7];
+export const WAVE = { charge: 1.2, radius: 20, every: [0, 12, 10] };
 
 const fireMine = (x, z, extra) => ({ type: 'mine', once: true, life: 16, scale: 1.5, color: [0.3, 0.0, 0.0], timer: 0, respawn: Infinity, x, z, ...extra });
 
@@ -49,7 +49,7 @@ export function updateDemon(b, player, gap, pickups, dt, terrain) {
   const phase = Math.min(BOSS.laps, Math.max(b.lap, player.lap)) - 1;
   const events = [];
   // чуть притормаживает, уйдя далеко вперёд, и злится, когда отстаёт
-  const rubber = gap > 60 ? -0.09 : gap < -40 ? 0.05 : 0;
+  const rubber = gap > 50 ? -0.1 : gap < -40 ? 0.04 : 0;
   b.power = BOSS.power[phase] + rubber;
   b.drain = 0.4;
 

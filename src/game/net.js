@@ -41,6 +41,7 @@ export function setupNet(engine) {
     const wasRacing = engine.net && engine.mode !== 'MENU';
     engine.net = null;
     if (wasRacing) engine.returnToMenu();
+    if (wasRacing && message) panel.classList.remove('hidden');
     status(message);
     render();
   }
@@ -56,6 +57,16 @@ export function setupNet(engine) {
     engine.aiBoats = engine.aiBoats.filter((b) => b !== boat);
     engine.racers = engine.racers.filter((b) => b !== boat);
     engine.standings = engine.standings.filter((b) => b !== boat);
+    if (boats.size || !engine.net || engine.mode === 'MENU') return;
+    // соперников не осталось: гонку заканчиваем, с экрана финиша выходим в меню
+    if (engine.mode === 'RACING' || engine.mode === 'PAUSED') engine.net.alone = true;
+    else backToLobby();
+  }
+
+  function backToLobby() {
+    engine.returnToMenu();
+    status('Соперник вышел');
+    panel.classList.remove('hidden');
   }
 
   function start(msg) {
@@ -114,6 +125,9 @@ export function setupNet(engine) {
       const boat = boats.get(id);
       if (boat && msg.r === race && Array.isArray(msg.s)) boat.target = msg.s.map(num);
       if (host) broadcast({ t: 's', id, r: msg.r, s: msg.s }, conn);
+    } else if (msg?.t === 'exit') {
+      if (host) broadcast(msg, conn);
+      if (engine.net && engine.mode === 'FINISHED' && players.length <= 2) backToLobby();
     } else if (host && msg?.t === 'hello') {
       if (players.length >= MAX || (engine.net && engine.mode !== 'MENU')) {
         conn.send({ t: 'no' });
@@ -184,6 +198,15 @@ export function setupNet(engine) {
     }
     render();
   }
+
+  // ушёл с экрана финиша: сообщаем сопернику, чтобы он не остался там один
+  for (const id of ['btn-finish-again', 'btn-finish-shop', 'btn-finish-menu']) {
+    $(id).addEventListener('click', () => {
+      if (engine.net && engine.mode === 'FINISHED') broadcast({ t: 'exit' });
+    }, true);
+  }
+  // закрыл вкладку или свернул браузер насовсем
+  window.addEventListener('pagehide', () => peer && leave());
 
   $('btn-online').addEventListener('click', () => panel.classList.toggle('hidden'));
   $('net-close').addEventListener('click', () => panel.classList.add('hidden'));

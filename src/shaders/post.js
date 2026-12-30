@@ -40,7 +40,7 @@ export function createPostProgram(gl) {
       if (n > 0.985 && fract(u_time * 0.31) > 0.9) uv.x += (n - 0.982) * 3.0;
     }
     vec3 hdr = texture(uSceneTex, uv).rgb;
-    if (u_horror > 0.5) hdr.r = texture(uSceneTex, uv + vec2(0.0025, 0.0)).r;
+    if (u_horror > 0.5) hdr.r = texture(uSceneTex, uv + vec2(0.0008, 0.0)).r;
 
     if (u_bloom > 0.5) {
       vec3 glow = vec3(0.0);
@@ -49,7 +49,7 @@ export function createPostProgram(gl) {
         float a = float(i) * 2.4, r = 2.0 + float(i);
         glow += max(texture(uSceneTex, vUv + vec2(cos(a), sin(a)) * r * px1).rgb - 1.0 / uExposure, 0.0);
       }
-      hdr += glow / 16.0 * 0.7;
+      hdr += glow / 16.0 * 0.25;
     }
 
     if (u_cinema > 0.5) {
@@ -72,9 +72,12 @@ export function createPostProgram(gl) {
           float near = 1.0 - smoothstep(0.0, 0.45, length((p - u_sun.xy) * vec2(1.6, 1.0)));
           rays += max(s - 0.75, 0.0) * near * (1.0 - float(i) / 32.0);
         }
-        hdr += min(rays / 12.0, vec3(0.6)) * u_sun.z / uExposure;
+        hdr += min(rays / 12.0, vec3(0.2)) * u_sun.z / uExposure;
       }
     }
+
+    float lit = dot(hdr, vec3(0.299, 0.587, 0.114)) * uExposure;
+    if (lit > 0.7) hdr *= (0.7 + (lit - 0.7) * 0.3) / lit;
 
     // Subtle high-speed spray edge tint
     vec2 centered = vUv - 0.5;
@@ -102,9 +105,10 @@ export function createPostProgram(gl) {
     if (u_horror > 0.5) {
       float g = dot(srgb, vec3(0.299, 0.587, 0.114));
       float noise = fract(sin(dot(gl_FragCoord.xy + u_time * 61.0, vec2(12.99, 78.23))) * 43758.5);
-      vec3 grade = mix(vec3(0.13, 0.05, 0.05), vec3(0.85, 0.88, 0.76), smoothstep(0.0, 0.75, g));
+      vec3 grade = mix(vec3(0.13, 0.05, 0.05), vec3(0.82, 0.8, 0.72), smoothstep(0.0, 0.9, g));
+      grade = mix(grade, srgb * vec3(1.08, 0.9, 0.85), 0.6);
       grade = mix(grade, vec3(srgb.r, 0.0, 0.0), clamp((srgb.r - srgb.g) * 2.0, 0.0, 1.0));
-      srgb = grade * (1.0 - smoothstep(0.1, 0.5, r2) * 0.4) + (noise - 0.5) * 0.04;
+      srgb = grade * (1.0 - smoothstep(0.15, 0.55, r2) * 0.3) + (noise - 0.5) * 0.02;
       srgb *= 0.97 + 0.03 * sin(u_time * 7.0) * sin(u_time * 2.3);
       srgb = clamp(srgb, 0.0, 1.0);
     }

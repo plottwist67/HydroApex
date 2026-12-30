@@ -209,7 +209,7 @@ export function createWaterProgram(gl) {
     float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
     float D = a2 / (3.14159265 * denom * denom + 1e-5);
     float spec = D * fresnel * NdotL * 0.32 * shadow;
-    waterCol += sunCol * spec;
+    waterCol += sunCol * spec * 0.45;
 
     // Whitecap crest foam + shoreline foam + boat V-wake foam
     vec2 foamUV1 = vWorldPos.xz * 0.16 + vec2(uTime * 0.03, uTime * 0.02);

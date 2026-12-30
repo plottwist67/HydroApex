@@ -140,6 +140,20 @@ export const EFFECTS = [
   { id: 'dome_gold', kind: 'shield', name: 'Золотой щит', desc: 'Защита с королевским блеском', price: 600, color: [2.2, 1.4, 0.1] },
   { id: 'dome_pink', kind: 'shield', name: 'Розовый щит', desc: 'Яркий пузырь, который не лопнет', price: 1000, color: [2.2, 0.2, 1.1] },
   { id: 'dome_red', kind: 'shield', name: 'Алый щит', desc: 'Грозный барьер цвета тревоги', price: 1600, color: [2.2, 0.08, 0.05] },
+  { id: 'fire_white', kind: 'nitro', name: 'Белая плазма', desc: 'Ослепительный хвост кометы', price: 2500, color: [2.2, 2.2, 2.4] },
+  { id: 'fire_pink', kind: 'nitro', name: 'Розовое пламя', desc: 'Неоновый выхлоп', price: 3000, color: [2.4, 0.2, 1.2] },
+  { id: 'fire_void', kind: 'nitro', name: 'Тёмная материя', desc: 'Почти чёрный след с фиолетовой искрой', price: 4500, color: [0.12, 0.0, 0.3] },
+  { id: 'fire_rainbow', kind: 'nitro', name: 'Радужное пламя', desc: 'Меняет цвет на ходу', price: 7000, color: [2.0, 0.6, 1.6], rainbow: true },
+  { id: 'dome_green', kind: 'shield', name: 'Изумрудный щит', desc: 'Зелёный купол', price: 2000, color: [0.1, 2.2, 0.5] },
+  { id: 'dome_white', kind: 'shield', name: 'Призрачный щит', desc: 'Бледное свечение', price: 2800, color: [1.6, 1.8, 2.0] },
+  { id: 'dome_rainbow', kind: 'shield', name: 'Радужный щит', desc: 'Переливается всеми цветами', price: 6500, color: [2.0, 0.6, 1.6], rainbow: true },
+  { id: 'spray_white', kind: 'spray', name: 'Обычные брызги', desc: 'Чистая вода', price: 0, color: [1, 1, 1] },
+  { id: 'spray_cyan', kind: 'spray', name: 'Ледяные брызги', desc: 'Голубой след за кормой', price: 800, color: [0.35, 1.3, 1.8] },
+  { id: 'spray_gold', kind: 'spray', name: 'Золотые брызги', desc: 'След чемпиона', price: 2500, color: [2.0, 1.4, 0.25] },
+  { id: 'spray_pink', kind: 'spray', name: 'Розовые брызги', desc: 'Сахарная вата на воде', price: 1800, color: [1.9, 0.45, 1.2] },
+  { id: 'spray_toxic', kind: 'spray', name: 'Кислотные брызги', desc: 'Светятся зелёным', price: 1800, color: [0.5, 2.0, 0.2] },
+  { id: 'spray_blood', kind: 'spray', name: 'Багровые брызги', desc: 'Вода помнит всё', price: 3500, color: [1.4, 0.06, 0.04] },
+  { id: 'spray_rainbow', kind: 'spray', name: 'Радужные брызги', desc: 'Цвет бежит по кругу', price: 8000, color: [2.0, 0.6, 1.6], rainbow: true },
 ];
 
 const STORAGE_KEY = 'hydro_apex_save_v1';
@@ -155,8 +169,8 @@ export class ShopState {
     this.horrorOn = false;
     this.bossBeaten = false;
     this.levels = {};
-    this.ownedFx = new Set(['fire_orange', 'dome_blue']);
-    this.fx = { nitro: 'fire_orange', shield: 'dome_blue' };
+    this.ownedFx = new Set(['fire_orange', 'dome_blue', 'spray_white']);
+    this.fx = { nitro: 'fire_orange', shield: 'dome_blue', spray: 'spray_white' };
     this.load();
   }
 
@@ -273,7 +287,10 @@ export class ShopState {
   }
 
   fxColor(kind) {
-    return (EFFECTS.find((e) => e.id === this.fx[kind]) || EFFECTS.find((e) => e.kind === kind)).color;
+    const fx = EFFECTS.find((e) => e.id === this.fx[kind]) || EFFECTS.find((e) => e.kind === kind);
+    if (!fx.rainbow) return fx.color;
+    const h = performance.now() / 400;
+    return [0, 2.1, 4.2].map((o) => 1.2 + Math.cos(h + o));
   }
 
   awardRaceCoins(place, lapsCount, isNewBest = false, mult = 1) {

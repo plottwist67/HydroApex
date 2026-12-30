@@ -23,7 +23,7 @@ export class RelayPeer extends Emitter {
     this.conns = new Map();
     this.broker = 0;
     this.open();
-    this.beat = setInterval(() => this.heartbeat(), 3000);
+    this.beat = setInterval(() => this.heartbeat(), 2000);
   }
 
   open() {
@@ -125,7 +125,7 @@ export class RelayPeer extends Emitter {
     for (const [id, c] of this.conns) {
       if (!c.open) continue;
       this.post(id, 'ping');
-      if (Date.now() - c.seen > 15000) this.drop(id);
+      if (Date.now() - c.seen > 9000) this.drop(id);
     }
   }
 
